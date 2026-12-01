@@ -17,17 +17,25 @@
 //! `spot_timeout` (600; seconds per SAT minimization, see below; `0` skips it, so that `spot`
 //! only checks equivalence). Flags: `spot` cross-checks
 //! every sample with Spot's `autfilt` (needs the feature `spot`, see [`automata::spot`]) and adds
-//! the columns `spot_minimal`, `spot_prunings` and `spot_d`; `automata` adds the columns
+//! the columns `spot_minimal`, `spot_prunings`, `spot_d` and `spot_d_total`; `automata` adds the columns
 //! `minimal_hd_tncw` and `minimal_tdcw`.
 //!
 //! Columns:
 //! - `seed`: the seed of the sample; `layer1_size`, `ncw_size`: Layer-1 size (empty for
 //!   `uniform`) and number of states of the generated tNCW.
 //! - `hd`: number of states of the canonical minimal HD-tNCW `C`, without the implicit rejecting
-//!   sink (see [`NCW::minimize`]); `classes`, `safe_components`,
-//!   `cells`: its language classes, safe components and nonempty cells; `max_maximal_states`:
-//!   the largest number of maximal states of a cell (a cell has a maximum iff this is 1).
-//! - `residual`, `cell`, `successor`: whether the criterion holds (`1`/`0`).
+//!   sink (see [`NCW::minimize`]).
+//! - `empty_residual`: `1` iff the language `L` is nonempty and has an empty residual (see
+//!   [`HdCharacteristics::has_empty_residual`]), i.e. iff a total automaton for `L` needs a
+//!   rejecting sink, and `0` otherwise (also for `L = ∅`); `hd_total`: the size of a minimal
+//!   total HD-tNCW, with the sink counted, i.e. `hd + empty_residual`.
+//! - `classes`, `safe_components`, `cells`: the numbers of language classes, safe components and
+//!   nonempty cells of `C`; `max_class_size`: the size of the largest class of `C` (the sink
+//!   would be a class of its own, so this is the same in both conventions);
+//!   `max_maximal_states`: the largest number of maximal states of a cell (a cell has a maximum
+//!   iff this is 1).
+//! - `residual`, `deterministic`, `cell`, `successor`: whether the criterion holds (`1`/`0`);
+//!   `deterministic` is the trivial criterion (`C` is deterministic), see [`Criterion`].
 //! - `d_eq_hd`: `1` if `C` is DBP (d = hd), `0` if not (d > hd), empty if the search was skipped
 //!   as there are more than `max_prunings` candidate prunings (`candidate_prunings`).
 //! - `witness`: what certifies d = hd: the cyclic pruning (`cell`), the successor pruning
@@ -41,7 +49,8 @@
 //!   ([`Spot::min_dcw`](automata::spot::Spot::min_dcw), SAT-based), without a rejecting sink as
 //!   for `hd`; empty if `spot_timeout=0`; `timeout` if it took longer than `spot_timeout` seconds (via coreutils `timeout`
 //!   appended to the launcher), `error` if Spot failed. Spot's tDCW is checked to be
-//!   equivalent to the generated tNCW.
+//!   equivalent to the generated tNCW. `spot_d_total`: `spot_d + empty_residual`, the size of a
+//!   minimal total tDCW, if `spot_d` is a number, and otherwise the same as `spot_d`.
 //! - `minimal_hd_tncw` is `C`, and `minimal_tdcw` the witness (same state numbering), written as
 //!   `init q` followed by the transitions `q-σ->p` (safe) and `q-σ=>p` (`α`).
 //!
@@ -120,7 +129,10 @@ fn run() -> Result<(), Box<dyn Error>> {
         "layer1_size",
         "ncw_size",
         "hd",
+        "empty_residual",
+        "hd_total",
         "classes",
+        "max_class_size",
         "safe_components",
         "cells",
         "max_maximal_states",
@@ -128,7 +140,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     header.extend(Criterion::ALL.map(|c| c.name()));
     header.extend(["d_eq_hd", "witness", "candidate_prunings"]);
     if spot {
-        header.extend(["spot_minimal", "spot_prunings", "spot_d"]);
+        header.extend(["spot_minimal", "spot_prunings", "spot_d", "spot_d_total"]);
     }
     if automata {
         header.extend(["minimal_hd_tncw", "minimal_tdcw"]);
@@ -170,12 +182,16 @@ fn run() -> Result<(), Box<dyn Error>> {
         };
         summary.add(&hd, &spot_checks);
 
+        let empty_residual = hd.has_empty_residual();
         let mut row = vec![
             seed.to_string(),
             layer1_size,
             ncw.size().to_string(),
             hd.hd().to_string(),
+            (empty_residual as u8).to_string(),
+            hd.hd_total().to_string(),
             hd.classes.len().to_string(),
+            hd.max_class_size().to_string(),
             hd.components.len().to_string(),
             hd.cells.len().to_string(),
             hd.cells
@@ -196,6 +212,10 @@ fn run() -> Result<(), Box<dyn Error>> {
             row.push(spot_checks.minimal.to_string());
             row.push(spot_checks.prunings.to_string());
             row.push(spot_checks.d.clone());
+            row.push(match spot_checks.d.parse::<usize>() {
+                Ok(d) => (d + empty_residual as usize).to_string(),
+                Err(_) => spot_checks.d.clone(),
+            });
         }
         if automata {
             row.push(transitions(&hd.minimal));
@@ -407,8 +427,8 @@ struct Summary {
     spot_minimal: (usize, usize),
     /// prunings that Spot found equivalent, and the others
     spot_prunings: (usize, usize),
-    /// `(hd, d_eq_hd, spot_d)` of the samples for which Spot computed d
-    spot_d: Vec<(usize, Option<bool>, String)>,
+    /// `(hd, d_eq_hd, spot_d, empty_residual)` of the samples for which Spot computed d
+    spot_d: Vec<(usize, Option<bool>, String, bool)>,
 }
 
 impl Summary {
@@ -436,8 +456,12 @@ impl Summary {
         self.spot_prunings.0 += spot.pruning_counts.0;
         self.spot_prunings.1 += spot.pruning_counts.1;
         if !spot.d.is_empty() {
-            self.spot_d
-                .push((hd.hd(), hd.d_equals_hd(), spot.d.clone()));
+            self.spot_d.push((
+                hd.hd(),
+                hd.d_equals_hd(),
+                spot.d.clone(),
+                hd.has_empty_residual(),
+            ));
         }
     }
 
@@ -448,7 +472,7 @@ impl Summary {
         );
         for (c, (holds, only_sufficient)) in &self.criteria {
             eprintln!(
-                "  {:<10} holds {holds:>6} | fails although d = hd {only_sufficient:>6}",
+                "  {:<13} holds {holds:>6} | fails although d = hd {only_sufficient:>6}",
                 c.name()
             );
         }
@@ -470,12 +494,17 @@ impl Summary {
                 "  Spot: {} prunings equivalent, {} different or failed",
                 self.spot_prunings.0, self.spot_prunings.1
             );
-            for (hd, d_eq_hd, d) in &self.spot_d {
+            for (hd, d_eq_hd, d, empty_residual) in &self.spot_d {
                 let search = match d_eq_hd {
                     Some(false) => "not DBP",
                     _ => "undecided",
                 };
-                eprintln!("  Spot: hd = {hd} ({search}), d = {d}");
+                let sink = if *empty_residual {
+                    " (without sink; +1 each with it)"
+                } else {
+                    ""
+                };
+                eprintln!("  Spot: hd = {hd} ({search}), d = {d}{sink}");
             }
         }
     }

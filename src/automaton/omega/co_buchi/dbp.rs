@@ -15,7 +15,7 @@
 //! d = hd by itself, also for automata that are too large for the search.
 
 use super::{DCW, NCW};
-use crate::alphabet::CharAlphabet;
+use crate::alphabet::{Alphabet, CharAlphabet};
 use crate::error::{Error, Result};
 use crate::ts::{ForAlphabet, Sproutable};
 use crate::{DTS, NTS, Pointed, TransitionSystem, Void};
@@ -23,11 +23,23 @@ use std::collections::{BTreeMap, BTreeSet};
 use tracing::{debug, warn};
 
 /// A sufficient criterion for d-size = hd-size, checked on the canonical minimal HD-tNCW `C`.
-/// [`Criterion::Residual`] implies [`Criterion::Cell`], which implies [`Criterion::Successor`].
+///
+/// [`Criterion::Residual`] implies [`Criterion::Deterministic`] and [`Criterion::Cell`], and both
+/// of these imply [`Criterion::Successor`]: if `C` is deterministic, every target class of a dead
+/// pair is a singleton, so the safe successors compared by the successor criterion coincide.
+/// [`Criterion::Deterministic`] and [`Criterion::Cell`] are incomparable: `C` can be deterministic
+/// although a cell has no maximum (`rem:det-not-singleton` in the thesis), and every cell of the
+/// nondeterministic `C` of "finitely many `a`s or finitely many `b`s" is a singleton.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Criterion {
-    /// hd equals the number of language classes (residuals), so `C` is deterministic already.
+    /// hd equals the number of language classes (residuals), i.e. every class of `C` is a
+    /// singleton, so `C` is deterministic already. This is the case iff the language has an
+    /// informative right congruence for tDCWs (`pro:irc` in the thesis).
     Residual,
+    /// `C` is deterministic (the trivial criterion, `pro:trivial-criterion` in the thesis), i.e.
+    /// every pair `(q, σ)` without a safe `σ`-transition has a target class with a single state.
+    /// Then `C` itself is a tDCW with hd states.
+    Deterministic,
     /// Every cell (see [`Cell`]) has a maximum, i.e. a state whose safe language contains the
     /// safe language of every other state of the cell (Löding). Then the cyclic pruning (see
     /// [`CyclicPruning`]) yields a tDCW with hd states.
@@ -41,12 +53,18 @@ pub enum Criterion {
 
 impl Criterion {
     /// All criteria.
-    pub const ALL: [Criterion; 3] = [Self::Residual, Self::Cell, Self::Successor];
+    pub const ALL: [Criterion; 4] = [
+        Self::Residual,
+        Self::Deterministic,
+        Self::Cell,
+        Self::Successor,
+    ];
 
     /// A short name, e.g. for column headers.
     pub fn name(&self) -> &'static str {
         match self {
             Self::Residual => "residual",
+            Self::Deterministic => "deterministic",
             Self::Cell => "cell",
             Self::Successor => "successor",
         }
@@ -243,10 +261,40 @@ impl HdCharacteristics {
         self.minimal.size()
     }
 
+    /// Returns `true` iff `L ≠ ∅` and some residual `u⁻¹L` of the language `L` is empty.
+    ///
+    /// These are exactly the languages for which the size of a minimal HD-tNCW, or of a minimal
+    /// tDCW, depends on whether a rejecting sink is counted: [`Self::hd`] follows \[AK22,
+    /// Remark 3.7\] and does not count it, while a *total* automaton for such a language needs
+    /// one more state (see [`Self::hd_total`]). For `L = ∅`, both conventions give one state.
+    ///
+    /// `C` is semantically deterministic, so the residual `u⁻¹L` is the language of every state
+    /// that `C` reaches on `u`, and `(uσ)⁻¹L` is empty iff no `σ`-transition of such a state leads
+    /// to a state with a nonempty language. Hence, this holds iff `L(C) ≠ ∅` and a reachable
+    /// state of `C` has no `σ`-transition into a state with a nonempty language for some `σ`.
+    /// As `C` has no states with an empty language unless `L = ∅` (see [`NCW::minimize`]), this
+    /// means that `L ≠ ∅` and `C` is not complete.
+    pub fn has_empty_residual(&self) -> bool {
+        Indexed::of(&self.minimal).has_empty_residual()
+    }
+
+    /// The size of a minimal *total* HD-tNCW for the language, in which a rejecting sink is
+    /// counted as a state: [`Self::hd`], plus one if [`Self::has_empty_residual`].
+    pub fn hd_total(&self) -> usize {
+        self.hd() + self.has_empty_residual() as usize
+    }
+
+    /// The size of the largest language class of `C`. As the rejecting sink would form a class
+    /// of its own, this does not depend on whether it is counted.
+    pub fn max_class_size(&self) -> usize {
+        self.classes.iter().map(Vec::len).max().unwrap_or(0)
+    }
+
     /// Returns `true` iff the given criterion holds.
     pub fn holds(&self, criterion: Criterion) -> bool {
         match criterion {
             Criterion::Residual => self.classes.len() == self.hd(),
+            Criterion::Deterministic => self.minimal.is_deterministic(),
             Criterion::Cell => self.cells.iter().all(|c| c.maximum.is_some()),
             Criterion::Successor => !matches!(self.successor, SuccessorPruning::Ambiguous { .. }),
         }
@@ -484,6 +532,55 @@ impl Indexed {
                 seen
             })
             .collect()
+    }
+
+    /// Returns `true` iff `L(self) ≠ ∅` and some state that is reachable from the initial state
+    /// has, for some letter `σ`, no `σ`-transition into a state with a nonempty language, see
+    /// [`HdCharacteristics::has_empty_residual`].
+    fn has_empty_residual(&self) -> bool {
+        // a state has a nonempty language iff it can reach a cycle of safe transitions
+        let safe_reach = self.safe_reachability();
+        let mut nonempty = vec![false; self.n];
+        for &(q, _, alpha, p) in &self.edges {
+            if !alpha && safe_reach[p as usize][q as usize] {
+                nonempty[q as usize] = true;
+            }
+        }
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for &(q, _, _, p) in &self.edges {
+                if nonempty[p as usize] && !nonempty[q as usize] {
+                    nonempty[q as usize] = true;
+                    changed = true;
+                }
+            }
+        }
+        if !nonempty[self.initial as usize] {
+            return false;
+        }
+
+        let mut reachable = vec![false; self.n];
+        reachable[self.initial as usize] = true;
+        let mut stack = vec![self.initial];
+        while let Some(q) = stack.pop() {
+            for &(_, _, _, p) in self.edges.iter().filter(|e| e.0 == q) {
+                if !reachable[p as usize] {
+                    reachable[p as usize] = true;
+                    stack.push(p);
+                }
+            }
+        }
+        (0..self.n as u32)
+            .filter(|&q| reachable[q as usize])
+            .any(|q| {
+                self.alphabet.universe().any(|symbol| {
+                    !self
+                        .edges
+                        .iter()
+                        .any(|&(s, sym, _, p)| s == q && sym == symbol && nonempty[p as usize])
+                })
+            })
     }
 
     /// The pairs `(q, σ)` without a safe `σ`-transition but with several `α`-transitions on
@@ -846,7 +943,11 @@ mod tests {
         assert_eq!(hd.cells[0].maximum, None);
         assert_eq!(
             hd.only_sufficient(),
-            vec![Criterion::Residual, Criterion::Cell]
+            vec![
+                Criterion::Residual,
+                Criterion::Deterministic,
+                Criterion::Cell
+            ]
         );
         assert!(matches!(hd.cyclic, CyclicPruning::NoMaximum { .. }));
         let Some(dcw) = hd.successor.verified() else {
@@ -1041,6 +1142,94 @@ mod tests {
         };
         assert_eq!(dcw.size(), 1);
         assert_eq!(dcw.initial(), 0);
+    }
+
+    #[test]
+    fn empty_residual_adds_the_rejecting_sink_to_the_total_size() {
+        // `a^ω` over `{a, b}`: the residual after `b` is empty. Once with a missing
+        // `b`-transition (the unreachable state 1 only adds `b` to the alphabet), once with an
+        // explicit rejecting sink 1; in both, `C` is the single state with the safe `a`-loop
+        let missing = NCW::builder()
+            .with_edges([(0, 'a', false, 0), (1, 'b', true, 1)])
+            .into_ncw(0);
+        let sink = NCW::builder()
+            .with_edges([(0, 'a', false, 0), (0, 'b', true, 1)])
+            .with_edges([(1, 'a', true, 1), (1, 'b', true, 1)])
+            .into_ncw(0);
+        for ncw in [missing, sink] {
+            let hd = ncw.hd_characteristics(1000).unwrap();
+            assert_eq!(hd.hd(), 1);
+            assert!(hd.has_empty_residual());
+            assert_eq!(hd.hd_total(), hd.hd() + 1);
+            assert_eq!(hd.max_class_size(), 1);
+        }
+    }
+
+    #[test]
+    fn complete_language_without_empty_residual_needs_no_sink() {
+        // "finitely many `b`s" and `L₁`: `C` is complete
+        let finitely_many_b = NCW::builder()
+            .with_edges([(0, 'a', false, 0), (0, 'b', true, 0)])
+            .into_ncw(0);
+        for (ncw, hd_size, max_class) in [(finitely_many_b, 1, 1), (l1(), 3, 3)] {
+            let hd = ncw.hd_characteristics(1000).unwrap();
+            assert_eq!(hd.hd(), hd_size);
+            assert!(!hd.has_empty_residual());
+            assert_eq!(hd.hd_total(), hd_size);
+            assert_eq!(hd.max_class_size(), max_class);
+        }
+        assert_eq!(
+            cyclic_example()
+                .hd_characteristics(0)
+                .unwrap()
+                .max_class_size(),
+            4
+        );
+    }
+
+    #[test]
+    fn empty_language_has_no_empty_residual() {
+        // every residual of `∅` is empty, but `C` is a single state in both conventions
+        let ncw = NCW::builder()
+            .with_edges([(0, 'a', true, 0), (0, 'b', false, 1), (1, 'a', true, 0)])
+            .into_ncw(0);
+        let hd = ncw.hd_characteristics(1000).unwrap();
+        assert_eq!(hd.hd(), 1);
+        assert!(hd.minimal.transitions_from(0).next().is_none());
+        assert!(!hd.has_empty_residual());
+        assert_eq!(hd.hd_total(), 1);
+        assert_eq!(hd.max_class_size(), 1);
+    }
+
+    #[test]
+    fn deterministic_c_with_a_non_singleton_class() {
+        // `rem:det-not-singleton` in the thesis: `0 -a-> 0`, `0 -b-> 2`, `1 -a-> 2`, `1 -b=> 0`,
+        // `2 -a-> 1`, `2 -b-> 0`. The classes are `{0}` and `{1, 2}`, and the only dead pair
+        // `(1, b)` has the singleton target class `{0}`, so `C` is deterministic. The cell
+        // `{1, 2}` has the incomparable states 1 and 2
+        let ncw = NCW::builder()
+            .with_edges([(0, 'a', false, 0), (0, 'b', false, 2), (1, 'a', false, 2)])
+            .with_edges([(1, 'b', true, 0), (2, 'a', false, 1), (2, 'b', false, 0)])
+            .into_ncw(0);
+        let hd = ncw.hd_characteristics(1000).unwrap();
+        assert_eq!(hd.hd(), 3);
+        assert_eq!(hd.classes, vec![vec![0], vec![1, 2]]);
+        assert_eq!(hd.prunings, 1);
+        assert!(hd.holds(Criterion::Deterministic));
+        assert!(!hd.holds(Criterion::Residual) && !hd.holds(Criterion::Cell));
+        assert!(hd.holds(Criterion::Successor));
+        assert_eq!(hd.d_equals_hd(), Some(true));
+        assert!(hd.refuted().is_empty());
+    }
+
+    #[test]
+    fn residual_implies_deterministic() {
+        // "finitely many `b`s": a single state, deterministic
+        let ncw = NCW::builder()
+            .with_edges([(0, 'a', false, 0), (0, 'b', true, 0)])
+            .into_ncw(0);
+        let hd = ncw.hd_characteristics(1000).unwrap();
+        assert!(hd.holds(Criterion::Residual) && hd.holds(Criterion::Deterministic));
     }
 
     #[test]
