@@ -22,8 +22,8 @@ pub use transitions_from::{DeterministicEdgesFrom, TransitionsFrom};
 pub mod operations;
 
 /// This module contains the various provided implementations of [`crate::TransitionSystem`].
-pub mod impls;
-pub use impls::*;
+pub(crate) mod impls;
+pub use impls::{DefaultIdType, LinkedListTransitionSystem};
 
 /// Contains implementations and definitions for dealing with paths through a transition system.
 pub mod path;
@@ -39,7 +39,7 @@ mod deterministic;
 pub use deterministic::Deterministic;
 
 mod builder;
-pub use builder::TSBuilder;
+pub use builder::{Builder, BuilderError};
 
 /// Deals with analysing reachability in transition systems.
 pub mod reachable;
@@ -257,6 +257,8 @@ pub trait TransitionSystem: Sized {
         for q in self.state_indices() {
             let syms = self
                 .transitions_from(q)
+                .into_iter()
+                .flatten()
                 .map(|(_q, a, _c, _p)| a)
                 .collect::<BTreeSet<_>>();
 
@@ -287,9 +289,9 @@ pub trait TransitionSystem: Sized {
         }
     }
 
-    /// Returns an iterator over the transitions that start in the given `state`. Panics if the
-    /// state does not exist.
-    fn transitions_from(&self, state: StateIndex<Self>) -> TransitionsFrom<'_, Self> {
+    /// Returns an iterator over the transitions that start in the given `state`, or `None` if
+    /// the state does not exist.
+    fn transitions_from(&self, state: StateIndex<Self>) -> Option<TransitionsFrom<'_, Self>> {
         TransitionsFrom::new(self, state)
     }
 
@@ -473,9 +475,9 @@ pub trait TransitionSystem: Sized {
     ///
     /// # Example
     /// ```
-    /// use automata::ts::{TSBuilder, Deterministic, operations::UniformColor, TransitionSystem};
+    /// use automata::ts::{Builder, Deterministic, operations::UniformColor, TransitionSystem};
     ///
-    /// let ts = TSBuilder::without_colors()
+    /// let ts = Builder::without_colors()
     ///     .with_edges([(0, 'a', 1), (1, 'a', 2), (2, 'a', 0)])
     ///     .into_dts_with_initial(0);
     /// let colored = ts.with_state_color(UniformColor(false));
@@ -827,17 +829,45 @@ use self::operations::{ProvidesStateColor, WithStateColor};
 
 #[cfg(test)]
 mod tests {
-    use super::TransitionSystem;
+    use crate::TransitionSystem;
     use crate::Void;
-    use crate::ts::TSBuilder;
+    use crate::ts::Builder;
 
     #[test]
     fn is_deterministic_compares_all_pairs_of_edges() {
         // the two `a`-edges of 0 are not adjacent in the edge list
-        let nts = TSBuilder::<Void, Void, true>::without_state_colors()
+        let nts = Builder::<Void, Void, true>::without_state_colors()
             .with_edges([(0, 'a', Void, 0), (0, 'b', Void, 0), (0, 'a', Void, 1)])
             .with_edges([(1, 'a', Void, 1)])
             .into_nts();
         assert!(!nts.is_deterministic());
+    }
+
+    #[test]
+    fn linked_list_ts_answers_none_for_unknown_states() {
+        use crate::DTS;
+        use crate::alphabet::CharAlphabet;
+        use crate::ts::{ForAlphabet, Sproutable};
+
+        let mut ts: DTS<CharAlphabet, bool, Void> = DTS::for_alphabet(CharAlphabet::of_size(2));
+        let q = ts.add_state(true);
+        let p = ts.add_state(false);
+        assert!(ts.edges_from(q).is_some());
+        assert_eq!(ts.state_color(p), Some(false));
+        assert!(ts.edges_from(17).is_none());
+        assert_eq!(ts.state_color(17), None);
+        // a removed state no longer exists
+        use crate::ts::Shrinkable;
+        ts.remove_state(p);
+        assert!(ts.edges_from(p).is_none());
+        assert_eq!(ts.state_color(p), None);
+        assert!(ts.edges_from(q).is_some());
+    }
+
+    #[test]
+    fn transitions_from_unknown_state_is_none() {
+        let dfa = crate::tests::wiki_dfa();
+        assert!(dfa.transitions_from(0).is_some());
+        assert!(dfa.transitions_from(100).is_none());
     }
 }

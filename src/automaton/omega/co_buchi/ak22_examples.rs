@@ -160,7 +160,12 @@ pub(super) fn sorted_transitions<
 ) -> Vec<(u32, char, bool, u32)> {
     let mut transitions: Vec<_> = ncw
         .state_indices()
-        .flat_map(|q| ncw.transitions_from(q).collect::<Vec<_>>())
+        .flat_map(|q| {
+            ncw.transitions_from(q)
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+        })
         .collect();
     transitions.sort();
     transitions

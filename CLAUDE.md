@@ -12,7 +12,7 @@ Related crates that stay elsewhere: `hoars` (HOA parser, `leonbohn/hoars`, depen
 
 ```shell
 cargo build --all-targets
-cargo test                         # 147 unit tests (1 ignored), 52 doctests (some ignored); `--features random` adds 16 unit tests
+cargo test                         # 169 unit tests, 49 doctests; `--features random` adds 15 unit tests; `--all-features`: 188 (6 ignored, incl. Spot), 50 doctests
 cargo fmt --check
 cargo clippy --all-targets --all-features -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
@@ -31,8 +31,9 @@ cargo run --release --features random --example hd_criteria -- samples=1500 out=
   - `impls/`: `LinkedListTransitionSystem` (the only implementation; aliases `TS`, `DTS`, `NTS`).
   - `operations/`: lazy adapters (`map`, `product`, `quotient`, `restricted`, `reverse`, `subset`, `with_state_color`).
   - `run.rs`/`path.rs`: runs with `Observer`s, `Path`, `Lasso`.
-  - `connected_components/`: Tarjan SCCs, `SccDecomposition`. `reachable.rs`: reachability, minimal representatives. `builder.rs`: `TSBuilder`.
+  - `connected_components/`: Tarjan SCCs, `SccDecomposition`. `reachable.rs`: reachability, minimal representatives. `builder.rs`: `Builder`.
   - Capability traits: `Deterministic`, `Pointed`, `Sproutable`, `Shrinkable`, `PredecessorIterable`; conversions in `representation.rs` (`CollectTs`, `IntoTs`).
+- `examples/`: small runnable programs (`dfa`, `parity`, `transition_system`, `dot`, `hoa`), executed by CI and `scripts/check`. Examples that need an optional feature must be declared with `required-features` in `Cargo.toml` (see `hoa`).
 - `src/automaton.rs` and `src/automaton/`: `Automaton<A, Z, Q, C, D, const OMEGA, const DET>` pairs a TS with an initial state and acceptance condition `Z`. Aliases `DFA`, `DBA`, `DPA`, Moore/Mealy. `omega/` has `buchi`, `parity` (four min/max even/odd variants), `rabin`, `muller`; the `Semantics` trait defines acceptance.
   - `omega/co_buchi/`: the [AK22] minimization pipeline (`NCW::minimize`); `dbp.rs` has `NCW::hd_characteristics` (cells, sufficient `Criterion`s for d = hd, exact DBP search that returns a pruned tDCW as witness).
 - `src/congruence/` (right congruences, Cayley graphs, transition profiles), `src/minimization/partition_refinement.rs`, `src/families/` (FDFA, FWPM), `src/hoa/` (feature `hoa`), `src/dot.rs` (Graphviz/dot output and rendering), `src/random/` (feature `random`; `layered.rs`: two-layer HD-tNCW generator `LayeredNcw`), `src/spot.rs` (feature `spot`: runs Spot's `autfilt` through a launcher, `wsl -e` by default on Windows, overridable via `AUTOMATA_SPOT`; HOA over stdin/stdout, helper `sh` scripts for multi-automaton calls).
@@ -43,7 +44,7 @@ Features: `default = ["hoa"]`; opt-in: `random`, `spot` (implies `hoa`, no extra
 
 ## Conventions
 
-- `#![deny(missing_docs)]` and `deny(rustdoc::broken_intra_doc_links)` are on; README is `include_str!`ed into the crate docs, so README code blocks are doctests.
+- `#![deny(missing_docs)]` and `deny(rustdoc::broken_intra_doc_links)` are on; README is `include_str!`ed into the crate docs, so README code blocks are doctests. They run in every feature configuration, so README examples must not need optional features (HOA examples live in the `hoa` module docs).
 - Use `tracing` for logging in library code.
 - Do not panic in library code: return `Result` with typed errors (`src/error.rs` has the crate-wide `#[non_exhaustive]` `Error`; domain errors such as `PropAlphabetError`, `NotPeriodicError`, `hoa::HoaError` convert into it; never use `String` as an error type); use `Error::NotYetImplemented` instead of `todo!()`/`unimplemented!()`. Existing panics are being removed (see `PLAN.md`).
 - Ask before committing or pushing.
@@ -52,4 +53,4 @@ Features: `default = ["hoa"]`; opt-in: `random`, `spot` (implies `hoa`, no extra
 
 - `Automaton` has seven generic parameters; type errors can be long.
 - Features must stay independent: code using an optional dependency needs the matching `#[cfg(feature = "...")]` (`scripts/check` builds with `--no-default-features` too).
-- ~320 `unwrap`/`expect` and ~65 `panic!` calls in library code; many `#[allow(missing_docs)]`.
+- Many `unwrap`/`expect` calls remain in library code (see issue #7 for the audit status).

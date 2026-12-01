@@ -1,5 +1,3 @@
-#![allow(missing_docs)]
-
 use std::{
     fmt::Display,
     hash::Hash,
@@ -7,9 +5,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use biodivine_lib_bdd::{
-    Bdd, BddPartialValuation, BddSatisfyingValuations, BddValuation, BddVariableSet,
-};
+use biodivine_lib_bdd::{Bdd, BddSatisfyingValuations, BddValuation, BddVariableSet};
 use itertools::Itertools;
 use thiserror::Error;
 use tracing::trace;
@@ -27,13 +23,35 @@ pub enum PropAlphabetError {
         "an alphabet of size {0} cannot be represented by atomic propositions, the size must be a power of two and at least 2"
     )]
     InvalidSize(usize),
+    /// A propositional alphabet needs at least one atomic proposition.
+    #[error("a propositional alphabet needs at least one atomic proposition")]
+    NoAtomicPropositions,
+    /// More atomic propositions were requested than can be represented.
+    #[error("{count} atomic propositions are too many, at most {max} are supported")]
+    TooManyAtomicPropositions {
+        /// The requested number of atomic propositions.
+        count: usize,
+        /// The maximum number of atomic propositions that is supported.
+        max: usize,
+    },
 }
 
+/// The integer type that stores a valuation of the atomic propositions as a bit vector: bit
+/// `i` is set if the proposition with index `i` holds. Implemented for the unsigned integers.
 pub trait RawSymbolRepr: std::fmt::Debug + Hash + Eq + Ord + Copy {
+    /// Returns the stored bits as a `usize`.
     fn as_usize(&self) -> usize;
+    /// Creates a value from the given bits.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the value does not fit.
     fn from_usize(from: usize) -> Self;
+    /// Returns true if the bit `n` (the proposition with index `n`) is set.
     fn bit(&self, n: usize) -> bool;
+    /// Sets the bit `n`, i.e. makes the proposition with index `n` true.
     fn set(&mut self, n: usize);
+    /// The maximum number of atomic propositions that can be stored.
     fn max_aps() -> usize;
 }
 
@@ -64,6 +82,8 @@ macro_rules! impl_raw_symbol_repr {
 }
 impl_raw_symbol_repr!(u8, u16, u32, u64, u128, usize);
 
+/// A symbol of a [`PropAlphabet`]: a valuation of its atomic propositions, i.e. a choice of
+/// which of them are true.
 #[derive(Clone, Copy, Debug, Hash, Eq, PartialEq, PartialOrd, Ord)]
 pub struct PropSymbol<RawTy: RawSymbolRepr = u32> {
     num_aps: u8,
@@ -71,12 +91,20 @@ pub struct PropSymbol<RawTy: RawSymbolRepr = u32> {
 }
 
 impl<RawTy: RawSymbolRepr> PropSymbol<RawTy> {
+    /// Turns the symbol into the expression that is satisfied by exactly this valuation.
     pub fn as_expression(&self) -> PropExpression<RawTy> {
         PropExpression::from_parts(self.num_aps, self.as_bdd_valuation().into())
     }
+    /// Returns the letter `a`, `b`, ... that represents the valuation (its bits as a number).
     pub fn as_char(&self) -> char {
         (b'a' + ((self.raw.as_usize() as u8) & 0b1111)) as char
     }
+    /// Creates a symbol over `aps` atomic propositions from a letter.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `aps` is larger than the number of atomic propositions the representation supports,
+    /// if `value` is not one of the letters `'a'` to `'o'`, or if `aps` does not fit into a `u8`.
     pub fn from_char(value: char, aps: usize) -> Self {
         assert!(aps <= RawTy::max_aps());
         let val = value as u8;
@@ -88,6 +116,11 @@ impl<RawTy: RawSymbolRepr> PropSymbol<RawTy> {
             num_aps: aps.try_into().unwrap(),
         }
     }
+    /// Returns the valuation of the atomic propositions as a vector of booleans.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the symbol has more atomic propositions than its representation can hold.
     pub fn as_bools(&self) -> Vec<bool> {
         assert!(
             self.num_aps as usize <= 8usize.saturating_pow(std::mem::size_of::<RawTy>() as u32)
@@ -103,6 +136,11 @@ impl<RawTy: RawSymbolRepr> PropSymbol<RawTy> {
         trace!("got {out:?} from {self:?}");
         out
     }
+    /// Creates a symbol from a valuation of the atomic propositions.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there are more booleans than the representation can hold.
     pub fn from_bools(bools: Vec<bool>) -> Self {
         assert!(bools.len() <= 8usize.saturating_pow(std::mem::size_of::<RawTy>() as u32));
         let mut raw = RawTy::from_usize(0);
@@ -119,9 +157,11 @@ impl<RawTy: RawSymbolRepr> PropSymbol<RawTy> {
             raw,
         }
     }
+    /// Converts the symbol into a valuation of the variables of a BDD.
     pub fn as_bdd_valuation(&self) -> BddValuation {
         BddValuation::new(self.as_bools())
     }
+    /// Creates a symbol from a valuation of the variables of a BDD.
     pub fn from_bdd_valuation(val: BddValuation) -> Self {
         Self::from_bools(val.into_vector())
     }
@@ -145,6 +185,8 @@ impl<RawTy: RawSymbolRepr> Show for PropSymbol<RawTy> {
     }
 }
 
+/// An expression over the atomic propositions of a [`PropAlphabet`]: a boolean formula,
+/// represented as a BDD. It is satisfied by a set of [`PropSymbol`]s.
 #[derive(Debug, Clone, Eq, PartialEq, Hash)]
 pub struct PropExpression<RawTy: RawSymbolRepr = u32> {
     num_aps: u8,
@@ -153,6 +195,7 @@ pub struct PropExpression<RawTy: RawSymbolRepr = u32> {
 }
 
 impl<RawTy: RawSymbolRepr> PropExpression<RawTy> {
+    /// Creates an expression over `num_aps` atomic propositions from the given BDD.
     pub fn from_parts(num_aps: u8, bdd: Bdd) -> Self {
         Self {
             num_aps,
@@ -160,13 +203,21 @@ impl<RawTy: RawSymbolRepr> PropExpression<RawTy> {
             _ty: PhantomData,
         }
     }
+    /// Parses an expression over `num_aps` atomic propositions, whose variables are named `x_0`,
+    /// `x_1`, ..., for example `x_0 & !x_1`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `string` is not a valid expression.
     pub fn new(num_aps: u8, string: &str) -> PropExpression<RawTy> {
         let vars = BddVariableSet::new_anonymous(num_aps as u16);
         Self::from_parts(num_aps, vars.eval_expression_string(string))
     }
+    /// Returns the underlying BDD.
     pub fn into_bdd(self) -> Bdd {
         self.bdd
     }
+    /// Returns the expression that is satisfied by every symbol over `num_aps` atomic propositions.
     pub fn universal(num_aps: u8) -> Self {
         let vars = BddVariableSet::new_anonymous(num_aps as u16);
         Self {
@@ -175,12 +226,18 @@ impl<RawTy: RawSymbolRepr> PropExpression<RawTy> {
             _ty: PhantomData,
         }
     }
+    /// Iterates over the symbols that satisfy the expression.
     pub fn sat_vals(&self) -> PropExpressionSymbols<'_, RawTy> {
         PropExpressionSymbols {
             iter: self.bdd.sat_valuations(),
             _ty: PhantomData,
         }
     }
+    /// Creates an expression from a BDD over the atomic propositions.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the BDD has more than 255 variables.
     pub fn from_bdd(bdd: Bdd) -> Self {
         Self {
             num_aps: bdd
@@ -191,6 +248,7 @@ impl<RawTy: RawSymbolRepr> PropExpression<RawTy> {
             _ty: PhantomData,
         }
     }
+    /// Iterates over the letters that represent the symbols satisfying the expression.
     pub fn chars_iter(&self) -> impl Iterator<Item = char> + '_ {
         PropExpressionSymbols {
             iter: self.bdd.sat_valuations(),
@@ -256,37 +314,49 @@ impl<RawTy: RawSymbolRepr> Ord for PropExpression<RawTy> {
     }
 }
 
-fn clause_to_string(clause: &BddPartialValuation) -> String {
-    let offset = |x| (b'a' + x as u8) as char;
-    let mut vals = clause.to_values();
-    vals.sort();
-    vals.into_iter()
-        .map(|(v, b)| {
-            if b {
-                offset(v.to_index()).to_string()
-            } else {
-                format!("!{}", offset(v.to_index()))
-            }
+/// Renders a BDD as a disjunction of conjunctions (its optimized DNF). The variable with index
+/// `i` is rendered as `name(i)`, conjunctions are joined by `and`. The constants are rendered as
+/// `t` and `f`.
+fn bdd_to_string(bdd: &Bdd, name: impl Fn(usize) -> String, and: &str) -> String {
+    if bdd.is_true() {
+        return "t".to_string();
+    }
+    if bdd.is_false() {
+        return "f".to_string();
+    }
+    let dnf = bdd.to_optimized_dnf();
+    let clauses = dnf
+        .iter()
+        .map(|clause| {
+            let mut vals = clause.to_values();
+            vals.sort();
+            vals.into_iter()
+                .map(|(v, b)| {
+                    let name = name(v.to_index());
+                    if b { name } else { format!("!{name}") }
+                })
+                .join(and)
         })
-        .join("&")
+        .collect_vec();
+    if clauses.len() > 1 {
+        clauses.into_iter().map(|c| format!("({c})")).join(" | ")
+    } else {
+        clauses.into_iter().next().unwrap_or_default()
+    }
+}
+
+impl<RawTy: RawSymbolRepr> PropExpression<RawTy> {
+    /// Renders the expression as a label in the HOA format, i.e. over the indices of the atomic
+    /// propositions, for example `0 & !1` or `(0 & 1) | (!0 & !1)`.
+    pub fn to_hoa_label(&self) -> String {
+        bdd_to_string(&self.bdd, |i| i.to_string(), " & ")
+    }
 }
 
 impl<RawTy: RawSymbolRepr> Show for PropExpression<RawTy> {
+    /// Renders the expression over the letters `a`, `b`, ... instead of the proposition indices.
     fn show(&self) -> String {
-        let dnf = self.bdd.to_optimized_dnf();
-        let clauses = dnf.len();
-
-        if clauses > 1 {
-            let mut out = format!("({})", clause_to_string(&dnf[0]));
-
-            for clause in &dnf {
-                out.push_str(&format!(" | ({})", clause_to_string(clause)));
-            }
-
-            out
-        } else {
-            clause_to_string(&dnf[0])
-        }
+        bdd_to_string(&self.bdd, |i| ((b'a' + i as u8) as char).to_string(), "&")
     }
 }
 
@@ -328,6 +398,7 @@ impl<RawTy: RawSymbolRepr> Expression for PropExpression<RawTy> {
     }
 }
 
+/// An iterator over the [`PropSymbol`]s that satisfy a [`PropExpression`].
 pub struct PropExpressionSymbols<'a, RawTy: RawSymbolRepr> {
     iter: BddSatisfyingValuations<'a>,
     _ty: PhantomData<RawTy>,
@@ -368,22 +439,49 @@ pub struct PropAlphabet<RawTy: RawSymbolRepr = u32> {
 }
 
 impl<RawTy: RawSymbolRepr> PropAlphabet<RawTy> {
+    /// Creates a new alphabet over the atomic propositions with the given names.
+    ///
+    /// # Panics
+    /// Panics if `aps` is empty or contains too many names, see [`Self::try_new`] for a
+    /// fallible version.
     pub fn new(aps: Vec<String>) -> Self {
-        assert!(aps.len() < RawTy::max_aps());
-        assert!(!aps.is_empty());
+        Self::try_new(aps).expect("invalid atomic propositions")
+    }
+
+    /// Creates a new alphabet over the atomic propositions with the given names.
+    ///
+    /// # Errors
+    /// Returns an error if `aps` is empty ([`PropAlphabetError::NoAtomicPropositions`]) or
+    /// contains too many names ([`PropAlphabetError::TooManyAtomicPropositions`]).
+    pub fn try_new(aps: Vec<String>) -> Result<Self, PropAlphabetError> {
+        if aps.is_empty() {
+            return Err(PropAlphabetError::NoAtomicPropositions);
+        }
+        if aps.len() >= RawTy::max_aps() {
+            return Err(PropAlphabetError::TooManyAtomicPropositions {
+                count: aps.len(),
+                max: RawTy::max_aps() - 1,
+            });
+        }
 
         let universal = PropExpression::<RawTy>::universal(aps.len() as u8);
-        Self {
+        Ok(Self {
             expressions: Arc::new(Mutex::new(OrderedSet::from_iter([universal.clone()]))),
             universal,
             aps,
-        }
+        })
     }
 
+    /// Returns the number of atomic propositions.
     pub fn aps(&self) -> u8 {
         self.aps.len() as u8
     }
 
+    /// Converts a letter into the corresponding symbol of this alphabet.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `value` is smaller than `'a'`.
     pub fn char_to_symbol(&self, value: char) -> PropSymbol<RawTy> {
         assert!(value >= 'a');
 
@@ -394,6 +492,12 @@ impl<RawTy: RawSymbolRepr> PropAlphabet<RawTy> {
         }
     }
 
+    /// Converts a symbol of this alphabet into a letter.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the symbol was created for a different number of atomic propositions than this
+    /// alphabet has, or if there are too many atomic propositions.
     pub fn hoa_symbol_to_char(&self, sym: &PropSymbol<RawTy>) -> char {
         assert_eq!(sym.num_aps, self.aps(), "symbol does not match alphabet");
         assert!((sym.num_aps as usize) < RawTy::max_aps(), "too many aps");
@@ -401,11 +505,13 @@ impl<RawTy: RawSymbolRepr> PropAlphabet<RawTy> {
         (b'a' + (sym.raw.as_usize() as u8)) as char
     }
 
+    /// Returns the number of symbols of the alphabet, `2^n` for `n` atomic propositions.
     pub fn size(&self) -> usize {
         2u32.saturating_pow(self.aps() as u32)
             .try_into()
             .expect("Cannot fit value into usize")
     }
+    /// Returns the names of the atomic propositions.
     pub fn apnames(&self) -> &[String] {
         &self.aps
     }
@@ -425,18 +531,32 @@ impl<RawTy: RawSymbolRepr> PropAlphabet<RawTy> {
 
         let aps = alphabet_size.ilog2() as u8;
 
-        Ok(Self::from_apnames(
-            (0u8..aps).map(|i| ((b'a' + i) as char).to_string()),
-        ))
+        Self::try_from_apnames((0u8..aps).map(|i| ((b'a' + i) as char).to_string()))
     }
 
+    /// Creates a new alphabet from the names of the atomic propositions.
+    ///
+    /// # Panics
+    /// Panics if there are no names or too many, see [`Self::try_from_apnames`].
     pub fn from_apnames<I>(apnames: I) -> Self
     where
         I: IntoIterator,
         I::Item: Display,
     {
+        Self::try_from_apnames(apnames).expect("invalid atomic propositions")
+    }
+
+    /// Creates a new alphabet from the names of the atomic propositions.
+    ///
+    /// # Errors
+    /// See [`Self::try_new`].
+    pub fn try_from_apnames<I>(apnames: I) -> Result<Self, PropAlphabetError>
+    where
+        I: IntoIterator,
+        I::Item: Display,
+    {
         let apnames: Vec<_> = apnames.into_iter().map(|i| i.to_string()).collect();
-        Self::new(apnames)
+        Self::try_new(apnames)
     }
 }
 
@@ -481,6 +601,41 @@ impl<RawTy: RawSymbolRepr> Alphabet for PropAlphabet<RawTy> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn expressions_are_rendered_over_indices_for_hoa_and_letters_for_humans() {
+        let both = PropExpression::<u32>::new(2, "x_0 & !x_1");
+        assert_eq!(both.to_hoa_label(), "0 & !1");
+        assert_eq!(both.show(), "a&!b");
+
+        let either = PropExpression::<u32>::new(2, "x_0 | x_1");
+        let label = either.to_hoa_label();
+        assert!(label.contains(" | "), "{label}");
+        assert!(
+            !label.contains(|c: char| c.is_ascii_alphabetic()),
+            "{label}"
+        );
+
+        let always = PropExpression::<u32>::universal(2);
+        assert_eq!(always.to_hoa_label(), "t");
+        let never = PropExpression::<u32>::new(2, "x_0 & !x_0");
+        assert_eq!(never.to_hoa_label(), "f");
+        assert_eq!(never.show(), "f");
+    }
+
+    #[test]
+    fn try_new_validates_the_number_of_atomic_propositions() {
+        assert!(matches!(
+            PropAlphabet::<u32>::try_new(vec![]),
+            Err(PropAlphabetError::NoAtomicPropositions)
+        ));
+        let too_many = (0..40).map(|i| i.to_string()).collect();
+        assert!(matches!(
+            PropAlphabet::<u32>::try_new(too_many),
+            Err(PropAlphabetError::TooManyAtomicPropositions { count: 40, .. })
+        ));
+        assert!(PropAlphabet::<u32>::try_new(vec!["a".into(), "b".into()]).is_ok());
+    }
 
     #[test]
     fn char_alphabet_conversion_requires_power_of_two_size() {

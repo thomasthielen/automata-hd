@@ -1,13 +1,5 @@
-#![allow(unused)]
-#![allow(missing_docs)]
-
 pub(crate) mod linked;
-pub use linked::{
-    CollectLinkedList, IntoLinkedListNondeterministic, LinkedListDeterministic,
-    LinkedListNondeterministic, LinkedListTransitionSystem, LinkedListTransitionSystemEdge,
-    LinkedListTransitionSystemEdgesToIter, LinkedListTransitionSystemState, NTSEdgesFromIter,
-};
+pub use linked::LinkedListTransitionSystem;
 
-use super::ScalarIndexType;
-
+/// The default type used to index states, `u32`.
 pub type DefaultIdType = u32;

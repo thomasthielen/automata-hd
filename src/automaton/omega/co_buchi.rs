@@ -222,6 +222,8 @@ where
         self.state_indices().all(|q| {
             let mut safe_successors_seen = BTreeSet::new();
             self.transitions_from(q)
+                .into_iter()
+                .flatten()
                 .filter(|&(_, _, color, _)| !color)
                 .all(|(_, sym, _, _)| safe_successors_seen.insert(sym))
         })
@@ -277,7 +279,7 @@ where
             .collect();
         let mut predecessors: BTreeMap<D::StateIndex, Vec<D::StateIndex>> = BTreeMap::new();
         for q in self.state_indices() {
-            for (_, _, _, target) in self.transitions_from(q) {
+            for (_, _, _, target) in self.transitions_from(q).into_iter().flatten() {
                 predecessors.entry(target).or_default().push(q);
             }
         }
@@ -355,7 +357,7 @@ mod tests {
     };
     use super::{DCW, NCW};
     use crate::Void;
-    use crate::ts::TSBuilder;
+    use crate::ts::Builder;
     use crate::{Pointed, TransitionSystem};
     #[cfg(feature = "random")]
     use {
@@ -385,7 +387,7 @@ mod tests {
 
     #[test]
     fn ncw_is_a_transition_system() {
-        let nts = TSBuilder::<Void, bool, true>::without_state_colors()
+        let nts = Builder::<Void, bool, true>::without_state_colors()
             .with_edges([(0, 'a', true, 0), (0, 'a', false, 1), (1, 'a', false, 1)])
             .into_nts();
         let ncw = NCW::from_parts(nts, 0);

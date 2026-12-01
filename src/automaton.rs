@@ -19,10 +19,10 @@ pub use reachability::{DFA, IntoDFA, ReachabilityCondition};
 
 mod omega;
 pub use omega::{
-    AcceptanceMask, BuchiCondition, Cell, CoBuchiCondition, Criterion, CyclicPruning, DBA, DCW,
-    DMA, DPA, DRA, DeterministicOmegaAutomaton, HdCharacteristics, IntoDBA, IntoDCW, IntoDMA,
-    IntoDPA, IntoDRA, IntoNCW, MaxEvenParityCondition, MaxOddParityCondition,
-    MinEvenParityCondition, MinOddParityCondition, MullerCondition, NCW,
+    AcceptanceError, AcceptanceMask, BuchiCondition, Cell, CoBuchiCondition, Criterion,
+    CyclicPruning, DBA, DCW, DMA, DPA, DRA, DeterministicOmegaAutomaton, HdCharacteristics,
+    IntoDBA, IntoDCW, IntoDMA, IntoDPA, IntoDRA, IntoNCW, MaxEvenParityCondition,
+    MaxOddParityCondition, MinEvenParityCondition, MinOddParityCondition, MullerCondition, NCW,
     NondeterministicOmegaAutomaton, OmegaAcceptanceCondition, OmegaAutomaton, Pruning,
     RabinCondition, RabinPair, SuccessorPruning,
 };
@@ -40,8 +40,8 @@ mod deterministic;
 mod priority_mapping;
 use crate::ts::predecessors::PredecessorIterable;
 use crate::ts::{
-    Deterministic, EdgeExpression, ForAlphabet, IntoEdgeTuple, Shrinkable, Sproutable, StateColor,
-    StateIndex, SymbolOf, TSBuilder,
+    Builder, Deterministic, EdgeExpression, ForAlphabet, IntoEdgeTuple, Shrinkable, Sproutable,
+    StateColor, StateIndex, SymbolOf,
 };
 use crate::{Congruence, DTS, Pointed, TS, TransitionSystem};
 pub use priority_mapping::{StateBasedWeakPriorityMapping, WeakPriorityMapping};
@@ -85,9 +85,9 @@ pub struct Automaton<
 impl<Z, Q: Color, C: Color + std::hash::Hash + Eq, const OMEGA: bool>
     Automaton<CharAlphabet, Z, Q, C, DTS<CharAlphabet, Q, C>, OMEGA>
 {
-    /// Instantiates a new [`TSBuilder`] for the edge and state color of `self`.
-    pub fn builder() -> TSBuilder<Q, C> {
-        TSBuilder::default()
+    /// Instantiates a new [`Builder`] for the edge and state color of `self`.
+    pub fn builder() -> Builder<Q, C> {
+        Builder::default()
     }
 }
 

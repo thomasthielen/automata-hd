@@ -49,6 +49,8 @@ where
             .map(|&q| {
                 let successors = self
                     .transitions_from(q)
+                    .into_iter()
+                    .flatten()
                     .filter(|&(_, _, color, _)| !color)
                     .map(|(_, sym, _, target)| (sym, target))
                     .collect();
@@ -223,6 +225,8 @@ where
         self.state_indices().all(|q| {
             let mut colors: BTreeMap<A::Symbol, bool> = BTreeMap::new();
             self.transitions_from(q)
+                .into_iter()
+                .flatten()
                 .all(|(_, sym, color, _)| *colors.entry(sym).or_insert(color) == color)
         })
     }

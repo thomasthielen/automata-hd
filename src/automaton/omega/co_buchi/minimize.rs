@@ -262,7 +262,7 @@ mod tests {
         assert!(!ncw.is_safe_minimal());
         ncw.safe_minimize();
         assert_eq!(ncw.state_indices().collect::<Vec<_>>(), vec![0]);
-        assert_eq!(ncw.transitions_from(0).count(), 2);
+        assert_eq!(ncw.transitions_from(0).into_iter().flatten().count(), 2);
         assert!(ncw.is_safe_deterministic());
         assert!(ncw.is_safe_minimal());
     }

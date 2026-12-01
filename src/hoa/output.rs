@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::fmt::{Result, Write};
 
 use crate::{
-    Automaton, Color, Int, Pointed, Show, TransitionSystem,
+    Automaton, Color, Int, Pointed, TransitionSystem,
     alphabet::{Alphabet, CharAlphabet, PropAlphabet},
     automaton::{
         BuchiCondition, CoBuchiCondition, MinEvenParityCondition, OmegaAcceptanceCondition,
@@ -226,7 +226,7 @@ impl HoaSuitableAlphabet for PropAlphabet {
     }
 
     fn write_expression<W: Write>(&self, w: &mut W, expr: &Self::Expression) -> Result {
-        write!(w, "{}", expr.show())
+        write!(w, "{}", expr.to_hoa_label())
     }
 }
 
@@ -257,10 +257,55 @@ fn build_parity_condition_hoa(low: Int, high: Int) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn written_hoa_uses_proposition_indices_and_round_trips() {
+        use crate::hoa::HoaString;
+
+        let input = r#"HOA: v1
+States: 2
+Start: 0
+acc-name: parity min even 3
+Acceptance: 3 Inf(0) | (Fin(1) & Inf(2))
+AP: 2 "a" "b"
+--BODY--
+State: 0
+[0 & !1] 1 {1}
+[!0 & 1] 0 {0}
+[!0 & !1] 0 {2}
+[0 & 1] 1 {2}
+State: 1
+[0] 0 {1}
+[!0] 1 {2}
+--END--
+"#;
+        let parse = |text: &str| {
+            HoaString::from(text.to_string())
+                .pop::<true>()
+                .expect("valid HOA")
+                .into_dpa()
+                .expect("a parity automaton")
+        };
+        let first = parse(input).to_hoa();
+        for label in first
+            .lines()
+            .filter(|line| line.starts_with('['))
+            .map(|line| &line[1..line.find(']').unwrap()])
+        {
+            assert!(
+                label
+                    .chars()
+                    .all(|c| c.is_ascii_digit() || " !&|()".contains(c)),
+                "labels must be written over proposition indices: {label}"
+            );
+        }
+        let second = parse(&first).to_hoa();
+        assert_eq!(first, second);
+    }
+
     use super::WriteHoa;
     use crate::automaton::{DCW, NCW, OmegaAcceptanceCondition};
     use crate::hoa::HoaError;
-    use crate::ts::{Shrinkable, TSBuilder};
+    use crate::ts::{Builder, Shrinkable};
 
     #[test]
     fn build_parity_hoa_string() {
@@ -278,7 +323,7 @@ mod tests {
 
     #[test]
     fn write_hoa_dpa() {
-        let dpa = TSBuilder::without_state_colors()
+        let dpa = Builder::without_state_colors()
             .with_edges([(0, 'a', 0, 0), (0, 'b', 1, 0), (0, 'c', 2, 0)])
             .into_dpa(0);
         let hoa = dpa.to_hoa();
@@ -291,7 +336,7 @@ mod tests {
     /// Priorities that do not start at 0 still need all acceptance sets up to the greatest one.
     #[test]
     fn write_hoa_dpa_without_low_priorities() {
-        let dpa = TSBuilder::without_state_colors()
+        let dpa = Builder::without_state_colors()
             .with_edges([(0, 'a', 1, 0), (0, 'b', 3, 0)])
             .into_dpa(0);
         let hoa = dpa.to_hoa();
@@ -303,7 +348,7 @@ mod tests {
 
     #[test]
     fn write_hoa_dba() {
-        let dba = TSBuilder::without_state_colors()
+        let dba = Builder::without_state_colors()
             .with_edges([(0, 'a', true, 0), (0, 'b', false, 0), (0, 'c', true, 0)])
             .into_dba(0);
         let hoa = dba.to_hoa();

@@ -331,7 +331,7 @@ mod tests {
         )
         .unwrap();
         let ncw = layered.to_ncw();
-        let mut transitions: Vec<_> = ncw.transitions_from(0).collect();
+        let mut transitions: Vec<_> = ncw.transitions_from(0).into_iter().flatten().collect();
         transitions.sort();
         assert_eq!(transitions, vec![(0, 'a', true, 0), (0, 'a', true, 1)]);
     }

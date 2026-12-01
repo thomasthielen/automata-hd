@@ -289,7 +289,7 @@ mod tests {
     use super::{Spot, SpotError};
     use crate::TransitionSystem;
     use crate::automaton::{DCW, NCW};
-    use crate::ts::TSBuilder;
+    use crate::ts::Builder;
 
     /// \[AK22\], Figure 2: a nice tDCW with three states, all of them equivalent.
     fn ak22_figure_2() -> DCW {
@@ -360,7 +360,7 @@ mod tests {
     #[test]
     #[ignore = "requires Spot"]
     fn min_dcw_of_a_language_without_dcw() {
-        let dba = TSBuilder::without_state_colors()
+        let dba = Builder::without_state_colors()
             .with_edges([(0, 'a', true, 0), (0, 'b', false, 0)])
             .into_dba(0);
         assert_eq!(Spot::default().min_dcw(&dba).unwrap(), None);

@@ -46,11 +46,11 @@ pub type DTS<A = alphabet::CharAlphabet, Q = Void, C = Void> = TS<A, Q, C, true>
 /// **now known to be** [`Deterministic`].
 pub type NTS<A = alphabet::CharAlphabet, Q = Void, C = Void> = TS<A, Q, C, false>;
 
-/// implements the interface to the `hoars` package. Is only available on create feature `hoa`.
 #[cfg(feature = "hoa")]
 pub mod hoa;
 
-#[allow(missing_docs)]
+/// Families of objects that are indexed by the classes of a right congruence, for example
+/// families of DFAs (`FDFA`) or of weak priority mappings (`FWPM`), and conversions between them.
 pub mod families;
 
 /// This module defines transition systems and successor functions and such.
@@ -89,9 +89,9 @@ pub mod dot;
 #[cfg(test)]
 mod tests {
     pub fn wiki_dfa() -> crate::automaton::DFA<crate::alphabet::CharAlphabet> {
-        use crate::ts::TSBuilder;
+        use crate::ts::Builder;
 
-        TSBuilder::without_edge_colors()
+        Builder::without_edge_colors()
             .with_state_colors([false, false, true, true, true, false])
             .with_edges([
                 (0, 'a', 1),

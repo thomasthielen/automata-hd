@@ -78,6 +78,16 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Default features
         run: cargo test
+      - name: Run the examples
+        shell: bash
+        run: |
+          for example in examples/*.rs; do
+            name="$(basename "$example" .rs)"
+            # hd_criteria needs the `random` feature and is run with few samples below
+            [ "$name" = hd_criteria ] && continue
+            cargo run --example "$name" > /dev/null
+          done
+          cargo run --features random --example hd_criteria -- samples=20 > /dev/null
       - name: No default features
         run: cargo test --no-default-features
 

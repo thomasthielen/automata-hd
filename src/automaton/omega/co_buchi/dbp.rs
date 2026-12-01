@@ -491,7 +491,12 @@ impl Indexed {
             .collect();
         let mut edges: Vec<_> = ncw
             .state_indices()
-            .flat_map(|q| ncw.transitions_from(q).collect::<Vec<_>>())
+            .flat_map(|q| {
+                ncw.transitions_from(q)
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+            })
             .map(|(q, sym, color, p)| (index[&q], sym, color, index[&p]))
             .collect();
         edges.sort();
@@ -919,7 +924,12 @@ mod tests {
     fn alpha_transitions(dcw: &super::DCW) -> Vec<(u32, char, u32)> {
         let mut alpha: Vec<_> = dcw
             .state_indices()
-            .flat_map(|q| dcw.transitions_from(q).collect::<Vec<_>>())
+            .flat_map(|q| {
+                dcw.transitions_from(q)
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+            })
             .filter(|t| t.2)
             .map(|(q, sym, _, p)| (q, sym, p))
             .collect();
@@ -1103,7 +1113,12 @@ mod tests {
         assert_eq!(dcw.initial(), 0);
         let mut alpha: Vec<_> = dcw
             .state_indices()
-            .flat_map(|q| dcw.transitions_from(q).collect::<Vec<_>>())
+            .flat_map(|q| {
+                dcw.transitions_from(q)
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+            })
             .filter(|t| t.2)
             .map(|(q, sym, _, p)| (q, sym, p))
             .collect();
@@ -1195,7 +1210,14 @@ mod tests {
             .into_ncw(0);
         let hd = ncw.hd_characteristics(1000).unwrap();
         assert_eq!(hd.hd(), 1);
-        assert!(hd.minimal.transitions_from(0).next().is_none());
+        assert!(
+            hd.minimal
+                .transitions_from(0)
+                .into_iter()
+                .flatten()
+                .next()
+                .is_none()
+        );
         assert!(!hd.has_empty_residual());
         assert_eq!(hd.hd_total(), 1);
         assert_eq!(hd.max_class_size(), 1);

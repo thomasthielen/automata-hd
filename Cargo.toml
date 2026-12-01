@@ -54,3 +54,7 @@ required-features = ["random"]
 
 [package.metadata.docs.rs]
 all-features = true
+
+[[example]]
+name = "hoa"
+required-features = ["hoa"]

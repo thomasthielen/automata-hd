@@ -65,7 +65,7 @@ where
         let mut transitions: FxHashMap<(Option<D::StateIndex>, A::Symbol), Vec<_>> =
             FxHashMap::default();
         for &q in &states {
-            for (_, sym, color, target) in self.transitions_from(q) {
+            for (_, sym, color, target) in self.transitions_from(q).into_iter().flatten() {
                 transitions
                     .entry((Some(q), sym))
                     .or_default()
@@ -153,7 +153,7 @@ where
         let equivalent = |s, t| contained.contains(&(s, t)) && contained.contains(&(t, s));
         self.state_indices().all(|q| {
             let mut successors: BTreeMap<_, Vec<D::StateIndex>> = BTreeMap::new();
-            for (_, sym, _, target) in self.transitions_from(q) {
+            for (_, sym, _, target) in self.transitions_from(q).into_iter().flatten() {
                 successors.entry(sym).or_default().push(target);
             }
             successors
@@ -199,7 +199,7 @@ where
         let states: Vec<D::StateIndex> = self.state_indices().collect();
         for q in states {
             let mut successors: BTreeMap<_, BTreeSet<D::StateIndex>> = BTreeMap::new();
-            for (_, sym, _, target) in self.transitions_from(q) {
+            for (_, sym, _, target) in self.transitions_from(q).into_iter().flatten() {
                 successors.entry(sym).or_default().insert(target);
             }
             let covering = |sym: &A::Symbol, s: D::StateIndex| {
@@ -497,7 +497,7 @@ mod tests {
             ])
             .into_ncw(0);
         ncw.semantically_determinize();
-        let mut from_0: Vec<_> = ncw.transitions_from(0).collect();
+        let mut from_0: Vec<_> = ncw.transitions_from(0).into_iter().flatten().collect();
         from_0.sort();
         assert_eq!(from_0, vec![(0, 'a', true, 2), (0, 'b', false, 0)]);
         assert!(ncw.is_semantically_deterministic());

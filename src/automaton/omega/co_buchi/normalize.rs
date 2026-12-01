@@ -38,6 +38,8 @@ where
         let component = self.safe_component_indices();
         self.state_indices().all(|q| {
             self.transitions_from(q)
+                .into_iter()
+                .flatten()
                 .filter(|&(_, _, color, _)| !color)
                 .all(|(_, _, _, target)| component[&q] == component[&target])
         })
@@ -170,9 +172,11 @@ mod tests {
         assert!(!ncw.is_normal());
         ncw.normalize();
         assert!(ncw.is_normal());
-        assert_eq!(ncw.transitions_from(0).count(), 2);
+        assert_eq!(ncw.transitions_from(0).into_iter().flatten().count(), 2);
         assert!(
             ncw.transitions_from(0)
+                .into_iter()
+                .flatten()
                 .all(|(_, _, color, p)| color && p == 1)
         );
     }

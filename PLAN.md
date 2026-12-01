@@ -22,7 +22,9 @@ This repo was extracted from `leonbohn/frieda` with its history. The extraction 
 
 - [x] Introduced the crate-wide `Error` enum (`#[non_exhaustive]`, `Error::NotYetImplemented`) and `Result` alias in `src/error.rs`. `OmegaAcceptanceCondition::satisfied` and `DeterministicOmegaAutomaton::into_dpa` now return `Result`.
 - [x] Typed errors replace every `Result<_, String>` and `Result<_, ()>` (#8): `PropAlphabetError`, `word::NotPeriodicError`, `hoa::HoaError`, all folded into the `#[non_exhaustive]` crate `Error`.
-- [ ] Policy: return `Result` with custom error enums instead of panicking. Audit the remaining ~35 `panic!` and ~220 `unwrap`/`expect` calls module by module and replace those reachable from the public API (#7). Still open: the `RenderError` variants in `dot.rs` carry `String` payloads.
+- [x] Panic audit, tier 1 (#7): the HOA reader and writer, acceptance masks and `into_dpa`, the `TransitionSystem` contract for unknown states (`edges_from` / `state_color`), `transitions_from`, `is_idempotent` and the builder (`try_into_*`) now return typed errors or `Option` instead of panicking. `ts::impls` internals are crate-private.
+- [x] Panic audit, tier 2 (partly): `# Panics` sections for the alphabet, symbol, math, random and builder constructors.
+- [ ] Panic audit, remaining: add `# Panics` docs or replace the panics in ~45 other public functions (mostly SCC/Tarjan, `ts::path`, `ts::run`, automaton witness functions and `parity::normalized`; their `unwrap`s mostly encode internal invariants) and the ~220 `unwrap`/`expect` calls overall. Open the question per module whether each is an invariant, a precondition (document) or reachable from input (error).
 - [ ] Implement the conversions that currently return `Error::NotYetImplemented`: `into_dpa` for Rabin, Streett, Reachability and Safety (Rabin/Streett need a real construction such as an index appearance record), and `OmegaAcceptanceCondition::satisfied` for everything except Parity. Rabin/Streett variants of the enum carry no pairs; decide whether the enum should.
 - [ ] Reduce `Automaton`'s seven parameters (remove the `OMEGA`/`DET` const bools by carrying that information in the acceptance condition and TS types). Concise aliases for `DFA`, `NFA`, `DBA`, `NBA`, `DPA`, `NPA`, `DRA`, `DMA`, `Moore`, `Mealy`.
 - [ ] Add a `prelude` module.
@@ -43,18 +45,18 @@ This repo was extracted from `leonbohn/frieda` with its history. The extraction 
 
 ## Phase 4: quality bar
 
-- [ ] Remove blanket `allow(missing_docs)` (34 uses) and `allow(unused)`; document every public item.
+- [x] Removed all `allow(missing_docs)`, `allow(unused)` and `allow(dead_code)` attributes (34 uses) and documented every public item (about 260 items); dead code that surfaced was deleted (unused `random` benchmark helpers, linked-list helpers, empty `families` modules). Quality of the documentation is still uneven: many items have one-line descriptions, richer docs with examples are still wanted for the main entry points.
 - [ ] Integration tests in `tests/`, property tests (`proptest`): `minimize(A) ≡ A`, `A ∪ ¬A` accepts everything, HOA round trips.
-- [ ] Un-ignore or delete every `#[ignore]` test and every `ignore`d doctest (4 unit, 6 doc).
+- [x] No `ignore`d doctests left (README rewritten, all snippets run). The 3 `#[ignore]`d rendering tests (they opened GUI windows) were replaced by automated tests of the SVG, PNG and data-URL rendering and the DOT output; no test is ignored anymore.
 - [ ] `criterion` benchmarks in `benches/` (product, determinize, minimize, SCC).
 - [ ] CI: Linux/macOS/Windows test matrix, `--no-default-features` and `--all-features`, MSRV job, `cargo doc -D warnings`, `cargo deny`, `cargo semver-checks`, coverage. The current workflow only builds on Windows and macOS.
 
 ## Phase 5: documentation
 
-- [ ] README: pitch, feature table, `cargo add`, runnable quick start, HOA I/O and rendering example, comparison with alternatives (Spot, `regex-automata`), badges.
+- [x] README rewritten (pitch, feature table, install, runnable quick starts for DFAs and DPAs, lazy transition-system operations, DOT output, concepts). The HOA example lives in the `hoa` module docs (it needs the `hoa` feature, README doctests run without features). Still to do at release time: switch the install instructions from the git dependency to `cargo add automata`, add crates.io / docs.rs badges, and add a comparison with alternatives (Spot, `regex-automata`).
 - [ ] Crate-level rustdoc tour (alphabet, word, transition system, automaton, acceptance, operations) with runnable examples; examples on all major public functions.
-- [ ] `examples/` (build a DFA, minimize, boolean ops, parse HOA and render, omega acceptance).
-- [ ] mdBook guide in `docs/`, deployed via GitHub Pages; `CHANGELOG.md`, `CONTRIBUTING.md`.
+- [x] `examples/` (`dfa`, `parity`, `transition_system`, `dot`, `hoa`), run by CI.
+- [ ] mdBook guide in `docs/`, deployed via GitHub Pages; `CONTRIBUTING.md`; a `CHANGELOG.md` starts with the release after 0.1.0 (there is nothing to compare 0.1.0 against).
 - [ ] Keep `CLAUDE.md` in sync.
 
 ## Phase 6: release

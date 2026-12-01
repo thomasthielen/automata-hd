@@ -1,5 +1,3 @@
-#![allow(missing_docs)]
-
 use std::fmt::{Debug, Display};
 #[cfg(feature = "render")]
 use thiserror::Error;
@@ -10,27 +8,39 @@ use crate::{Color, Int, Show, alphabet::Alphabet};
 use crate::{Pointed, TransitionSystem};
 use itertools::Itertools;
 
+/// Errors that can occur while rendering a transition system as an image.
 #[cfg(feature = "render")]
 #[derive(Error, Debug)]
 pub enum RenderError {
     #[error("encountered SVG rendering error: \"{0:?}\"")]
     // we let `thiserror` implement From<resvg::usvg::Error>
+    /// The generated SVG could not be processed.
     SvgError(#[from] resvg::usvg::Error),
+    /// The pixmap for the rendered image could not be allocated.
     #[error("could not allocate pixmap")]
     PixmapAllocationError,
+    /// The rendered image could not be encoded as a PNG.
     #[error("could not encode PNG: \"{0:?}\"")]
     PngEncodingError(String),
+    /// The rendered image could not be written or displayed.
     #[error("error when displaying PNG: \"{0:?}\"")]
     PngDisplayError(#[from] std::io::Error),
+    /// The DOT representation could not be rendered to SVG.
     #[error("could not render to SVG: \"{0}\"")]
     RenderToSvgError(String),
+    /// The SVG document could not be created from the DOT representation.
     #[error("Could not create VSVG document: \"{0}\"")]
     VsvgDocumentError(String),
+    /// An external process (the graphviz `dot` executable) finished with a non-zero exit status.
     #[error("Child process had non-zero exit status \"{0}\"")]
     NonZeroExit(std::process::ExitStatus),
 }
 
+/// Transition systems that can be written in the [DOT](https://graphviz.org/doc/info/lang.html)
+/// format. [`Self::dot_representation`] is always available; rendering to images is experimental
+/// and needs the features `render` or `graphviz`.
 pub trait Dottable: TransitionSystem {
+    /// Renders the DOT representation to an SVG document (experimental, feature `render`).
     #[cfg(feature = "render")]
     fn try_svg(&self) -> Result<String, RenderError> {
         use layout::backends::svg::SVGWriter;
@@ -53,6 +63,8 @@ pub trait Dottable: TransitionSystem {
         Ok(svg.finalize())
     }
 
+    /// Renders the DOT representation to an SVG and encodes it as a `data:` URL (experimental,
+    /// feature `render`).
     #[cfg(feature = "render")]
     fn try_data_url(&self) -> Result<String, RenderError> {
         Ok(format!(
@@ -66,6 +78,7 @@ pub trait Dottable: TransitionSystem {
         ))
     }
 
+    /// Opens the rendered SVG in Firefox, which has to be installed (experimental, feature `render`).
     #[cfg(feature = "render")]
     fn try_open_svg_in_firefox(&self) -> Result<(), RenderError> {
         let url = self.try_data_url()?;
@@ -153,10 +166,12 @@ pub trait Dottable: TransitionSystem {
         lines.join("\n")
     }
 
+    /// Additional statements for the header of the DOT graph, none by default.
     fn dot_header_statements(&self) -> impl IntoIterator<Item = String> {
         []
     }
 
+    /// The name of the graph, if any.
     fn dot_name(&self) -> Option<String>;
 
     /// The state to mark as initial, if any. If this returns `Some`, an arrow
@@ -165,13 +180,17 @@ pub trait Dottable: TransitionSystem {
         None
     }
 
+    /// Additional attributes of the DOT edge that represents the given edge, none by default.
     fn dot_transition_attributes<'a>(
         &'a self,
         _t: Self::EdgeRef<'a>,
     ) -> impl IntoIterator<Item = DotTransitionAttribute> {
         []
     }
+    /// The identifier of the DOT node that represents the state with the given index.
     fn dot_state_ident(&self, idx: Self::StateIndex) -> String;
+    /// Additional attributes of the DOT node that represents the state with the given index, none
+    /// by default.
     fn dot_state_attributes(
         &self,
         _idx: Self::StateIndex,
@@ -537,9 +556,10 @@ impl Display for DotStateAttribute {
     }
 }
 
+/// An attribute of an edge in the DOT representation.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub enum DotTransitionAttribute {
-    /// The label of an edge
+    /// The label of the edge.
     Label(String),
     /// The line style of an edge, e.g. `dashed`, `dotted` or `bold`
     Style(String),
@@ -627,15 +647,11 @@ fn sanitize_dot_ident(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::Dottable;
-    #[cfg(feature = "render")]
-    use crate::DTS;
-    #[cfg(feature = "render")]
-    use crate::Void;
-    use crate::ts::TSBuilder;
+    use crate::ts::Builder;
 
     #[test]
     fn dcw_marks_initial_state() {
-        let dcw = TSBuilder::without_state_colors()
+        let dcw = Builder::without_state_colors()
             .with_edges([
                 (0, 'a', false, 0),
                 (0, 'b', true, 1),
@@ -648,69 +664,53 @@ mod tests {
         assert!(!dot.contains("__init -> q0"), "{dot}");
     }
 
-    #[test_log::test]
-    #[cfg(feature = "render")]
-    #[ignore]
-    fn render_dfa() {
-        let dfa = DTS::builder()
-            .with_transitions([
-                (0, 'a', Void, 0),
-                (0, 'b', Void, 1),
-                (1, 'a', Void, 1),
-                (1, 'b', Void, 0),
-            ])
-            .with_state_colors([false, true])
-            .into_dfa(0);
-        dfa.display_rendered().unwrap();
-    }
-
     #[test]
-    #[ignore]
-    fn display_forc() {
-        let _cong = TSBuilder::without_colors()
-            .with_edges([(0, 'a', 1), (0, 'b', 0), (1, 'a', 0), (1, 'b', 1)])
-            .into_right_congruence(0);
+    fn dot_representation_of_a_dfa() {
+        let dfa = Builder::without_edge_colors()
+            .with_state_colors([true, false])
+            .with_transitions([(0, 'a', 1), (1, 'a', 0), (1, 'b', 1)])
+            .into_dfa(0);
 
-        let _prc_e = TSBuilder::without_colors()
-            .with_edges([
-                (0, 'a', 1),
-                (0, 'b', 2),
-                (1, 'a', 1),
-                (1, 'b', 2),
-                (2, 'a', 2),
-                (2, 'b', 2),
-            ])
-            .into_right_congruence(0);
-
-        let _prc_a = TSBuilder::without_colors()
-            .with_edges([
-                (0, 'a', 1),
-                (0, 'b', 2),
-                (1, 'a', 3),
-                (1, 'b', 2),
-                (2, 'a', 1),
-                (2, 'b', 2),
-                (3, 'a', 3),
-                (3, 'b', 3),
-            ])
-            .into_right_congruence(0);
-
-        // let _forc = FORC::from_iter(cong, [(0, prc_e), (1, prc_a)].iter().cloned());
-        todo!("Learn how to render FORC!")
+        let dot = dfa.dot_representation();
+        assert!(dot.starts_with("digraph"), "{dot}");
+        assert!(dot.contains(r#"q0 [shape="doublecircle""#), "{dot}");
+        assert!(dot.contains(r#"q1 [shape="circle""#), "{dot}");
+        assert!(dot.contains(r#"q0 -> q1 [label="a"]"#), "{dot}");
+        assert!(dot.contains(r#"q1 -> q1 [label="b"]"#), "{dot}");
     }
 
-    #[test_log::test]
-    #[ignore]
     #[cfg(feature = "render")]
-    fn svg_open_dpa() {
-        let dpa = TSBuilder::without_state_colors()
-            .with_edges([
-                (0, 'a', 1, 0),
-                (0, 'b', 2, 1),
-                (1, 'a', 0, 1),
-                (1, 'b', 2, 0),
-            ])
-            .into_dpa(0);
-        dpa.try_open_svg_in_firefox().unwrap();
+    mod render {
+        use super::super::Dottable;
+        use crate::ts::Builder;
+
+        fn dpa() -> crate::automaton::DPA {
+            Builder::without_state_colors()
+                .with_transitions([
+                    (0, 'a', 1, 0),
+                    (0, 'b', 2, 1),
+                    (1, 'a', 0, 1),
+                    (1, 'b', 2, 0),
+                ])
+                .into_dpa(0)
+        }
+
+        #[test]
+        fn svg_is_rendered_without_external_tools() {
+            let svg = dpa().try_svg().expect("rendering to SVG works");
+            assert!(svg.contains("<svg"), "{svg}");
+        }
+
+        #[test]
+        fn png_is_rendered_without_external_tools() {
+            let png = dpa().render().expect("rendering to PNG works");
+            assert!(png.starts_with(&[0x89, b'P', b'N', b'G']));
+        }
+
+        #[test]
+        fn data_url_encodes_the_svg() {
+            let url = dpa().try_data_url().expect("rendering to a data URL works");
+            assert!(url.starts_with("data:image/svg+xml;base64,"), "{url}");
+        }
     }
 }

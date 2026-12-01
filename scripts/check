@@ -24,5 +24,13 @@ else
 fi
 cargo test
 cargo test --no-default-features
+for example in examples/*.rs; do
+    name="$(basename "$example" .rs)"
+    # hd_criteria needs the `random` feature and is run with few samples below
+    [ "$name" = hd_criteria ] && continue
+    cargo run -q --example "$name" > /dev/null
+done
+cargo run -q --features random --example hd_criteria -- samples=20 > /dev/null 2>&1
+echo "examples ran"
 cargo test --all-features
 echo "cargo test passed (default, no default, all features)"

@@ -288,7 +288,7 @@ where
 {
     let mut edges: Vec<String> = vec![format!("init {}", c.initial())];
     for q in c.state_indices() {
-        for (_, sym, alpha, p) in c.transitions_from(q) {
+        for (_, sym, alpha, p) in c.transitions_from(q).into_iter().flatten() {
             edges.push(format!("{q}-{sym}{}{p}", if alpha { "=>" } else { "->" }));
         }
     }

@@ -1,11 +1,9 @@
-use std::{collections::BTreeSet, fmt::Debug, hash::Hash};
+use std::{fmt::Debug, hash::Hash};
 
 use crate::ts::{
-    DefaultIdType, Deterministic, EdgeColor, EdgeExpression, EdgeTuple, ForAlphabet, IntoEdgeTuple,
-    IsEdge, ScalarIndexType, Shrinkable, Sproutable, StateColor, StateIndex, TSBuilder,
+    Builder, DefaultIdType, Deterministic, EdgeColor, EdgeExpression, EdgeTuple, ForAlphabet,
+    IntoEdgeTuple, IsEdge, ScalarIndexType, Shrinkable, Sproutable, StateColor, StateIndex,
 };
-use itertools::Itertools;
-use owo_colors::OwoColorize;
 
 mod linked_state;
 pub use linked_state::{
@@ -17,13 +15,13 @@ use crate::TransitionSystem;
 use crate::ts::predecessors::PredecessorIterable;
 use crate::{
     Color, Show, Void,
-    alphabet::{Alphabet, CharAlphabet, Expression, Matcher},
+    alphabet::{Alphabet, CharAlphabet, Matcher},
     math,
 };
 pub use linked_edge::LinkedListTransitionSystemEdge;
 use tracing::{trace, warn};
 
-/// Represents a non-deterministic transition system. It stores an [`Alphabet`], a list of [`LinkedListTransitionSystemState`]s and a list of [`LinkedListTransitionSystemEdge`]s.
+/// Represents a non-deterministic transition system. It stores an [`Alphabet`], a list of `LinkedListTransitionSystemState`s and a list of `LinkedListTransitionSystemEdge`s.
 #[derive(Clone)]
 pub struct LinkedListTransitionSystem<
     A: Alphabet = CharAlphabet,
@@ -38,6 +36,8 @@ pub struct LinkedListTransitionSystem<
 }
 
 impl<A: Alphabet, Q: Color, C: Color, const DET: bool> LinkedListTransitionSystem<A, Q, C, DET> {
+    /// Pairs the color of every state with its index, so that afterwards the original indices
+    /// can be recovered even if states are removed or renumbered.
     pub fn zip_state_indices(self) -> LinkedListTransitionSystem<A, (DefaultIdType, Q), C, DET> {
         LinkedListTransitionSystem {
             alphabet: self.alphabet,
@@ -52,6 +52,7 @@ impl<A: Alphabet, Q: Color, C: Color, const DET: bool> LinkedListTransitionSyste
         }
     }
 
+    /// Maps the colors of the states with `state_f`, which also gets the index of the state.
     pub fn linked_map_states<QQ: Color, StateF>(
         self,
         state_f: StateF,
@@ -62,6 +63,8 @@ impl<A: Alphabet, Q: Color, C: Color, const DET: bool> LinkedListTransitionSyste
         self.linked_map(state_f, |_q, a: <A as Alphabet>::Expression, c, _p| (a, c))
     }
 
+    /// Maps the edges with `edge_f`, which gets source, expression, color and target of an edge and
+    /// returns its new expression and color.
     pub fn linked_map_edges<CC: Color, EdgeF>(
         self,
         edge_f: EdgeF,
@@ -77,6 +80,7 @@ impl<A: Alphabet, Q: Color, C: Color, const DET: bool> LinkedListTransitionSyste
         self.linked_map(|_idx, c| c, edge_f)
     }
 
+    /// Maps states and edges at once, see [`Self::linked_map_states`] and [`Self::linked_map_edges`].
     pub fn linked_map<QQ: Color, CC: Color, StateF, EdgeF>(
         self,
         state_f: StateF,
@@ -270,17 +274,6 @@ impl<A: Alphabet, Q: Color, C: Color, const DET: bool> LinkedListTransitionSyste
         }
     }
 
-    fn in_edge_position(&self, matcher: impl Matcher<A::Expression>, to: usize) -> Option<usize> {
-        let mut idx = self.states.get(to)?.first_in_edge()?;
-        loop {
-            // FIXME: Make this be a match
-            if matcher.matches((&self.edges[idx]).expression()) {
-                return Some(idx);
-            }
-            idx = self.edges[idx].in_next?;
-        }
-    }
-
     /// Builds a new non-deterministic transition system for the given alphabet with a specified capacity.
     pub fn with_capacity(alphabet: A, cap: usize) -> Self {
         Self {
@@ -291,38 +284,17 @@ impl<A: Alphabet, Q: Color, C: Color, const DET: bool> LinkedListTransitionSyste
         }
     }
 
-    /// Turns `self` into a deterministic transition system. Panics if `self` is not deterministic.
-    pub fn into_deterministic(self) -> LinkedListTransitionSystem<A, Q, C> {
-        match self.try_into_deterministic() {
-            Ok(ts) => ts,
-            Err(ts) => {
-                tracing::error!(
-                    "Tried to convert non-deterministic transition system to deterministic one\n{:?}",
-                    ts
-                );
-                panic!("This transition system is not deterministic");
-            }
-        }
-    }
-
-    /// Turns `self` into a deterministic transition system. Panics if `self` is not deterministic.
+    /// Turns `self` into a deterministic transition system. If `self` is not deterministic,
+    /// it is returned unchanged as the error.
     pub fn try_into_deterministic(self) -> Result<LinkedListTransitionSystem<A, Q, C, true>, Self> {
-        if DET {
-            if !self.is_deterministic() {
-                tracing::error!(
-                    "Tried to convert non-deterministic transition system to deterministic one\n{:?}",
-                    self
-                );
-                panic!("This transition system is not deterministic");
-            }
-            Ok(recast(self))
-        } else if self.is_deterministic() {
+        if self.is_deterministic() {
             Ok(recast(self))
         } else {
             Err(self)
         }
     }
 
+    /// Forgets that `self` is deterministic.
     pub fn into_nondeterministic(self) -> LinkedListNondeterministic<A, Q, C> {
         recast(self)
     }
@@ -333,36 +305,6 @@ impl<A: Alphabet, Q: Color, C: Color, const DET: bool> LinkedListTransitionSyste
 
     fn first_in_edge(&self, idx: usize) -> Option<usize> {
         self.states.get(idx)?.first_in_edge()
-    }
-
-    fn last_out_edge(&self, idx: usize) -> Option<usize> {
-        let mut current = self.states.get(idx)?.first_out_edge()?;
-        loop {
-            assert!(
-                current < self.edges.len(),
-                "Edge with id {current} does not exist"
-            );
-            if let Some(x) = self.edges[current].out_next {
-                current = x;
-            } else {
-                return Some(current);
-            }
-        }
-    }
-
-    fn last_in_edge(&self, idx: usize) -> Option<usize> {
-        let mut current = self.states.get(idx)?.first_in_edge()?;
-        loop {
-            assert!(
-                current < self.edges.len(),
-                "Edge with id {current} does not exist"
-            );
-            if let Some(x) = self.edges[current].in_next {
-                current = x;
-            } else {
-                return Some(current);
-            }
-        }
     }
 
     /// Builds a new [`crate::NTS`] from its constituent parts.
@@ -429,6 +371,8 @@ impl<A: Alphabet, Q: Color, C: Color, const DET: bool> LinkedListTransitionSyste
 impl<A: Alphabet, Q: Color, C: Color, const DET: bool, X: Color>
     LinkedListTransitionSystem<A, (X, Q), C, DET>
 {
+    /// Drops the first component of the state colors, the inverse of pairing them (see
+    /// [`Self::zip_state_indices`]).
     pub fn unzip_state_color(self) -> LinkedListTransitionSystem<A, Q, C, DET> {
         LinkedListTransitionSystem {
             alphabet: self.alphabet,
@@ -438,17 +382,20 @@ impl<A: Alphabet, Q: Color, C: Color, const DET: bool, X: Color>
         }
     }
 
+    /// Returns the position of the first state whose color has `first` as its first component.
     pub fn position_by_first(self, first: X) -> Option<usize> {
         self.states
             .iter()
             .position(|s| s.is_occupied() && s.occupation().unwrap().0.0.eq(&first))
     }
 
+    /// Returns the index of the first state whose color has `left` as its first component.
     pub fn old_to_new(&self, left: X) -> Option<StateIndex<Self>> {
         self.state_indices_with_color()
             .find_map(|(i, c)| if c.0.eq(&left) { Some(i) } else { None })
     }
 
+    /// Returns the first component of the color of the state with the given index.
     pub fn new_to_old(&self, right: StateIndex<Self>) -> Option<X> {
         self.state_color(right).map(|c| c.0)
     }
@@ -464,17 +411,6 @@ pub type IntoLinkedListNondeterministic<D> = (
 
 pub type LinkedListNondeterministic<A = CharAlphabet, Q = Void, C = Void> =
     LinkedListTransitionSystem<A, Q, C, false>;
-pub type LinkedListDeterministic<A = CharAlphabet, Q = Void, C = Void> =
-    LinkedListTransitionSystem<A, Q, C, true>;
-
-/// Type alias to create a deterministic transition with the same alphabet, state and edge color
-/// as the given [`Ts`](`crate::TransitionSystem`).
-pub type CollectLinkedList<Ts, const DET: bool = true> = LinkedListTransitionSystem<
-    <Ts as TransitionSystem>::Alphabet,
-    <Ts as TransitionSystem>::StateColor,
-    <Ts as TransitionSystem>::EdgeColor,
-    DET,
->;
 
 impl<A: Alphabet, Q: Color, C: Color> Deterministic for LinkedListTransitionSystem<A, Q, C> {}
 
@@ -646,15 +582,15 @@ impl<Q, C, const DET: bool> LinkedListTransitionSystem<CharAlphabet, Q, C, DET> 
     ///
     /// Further, state 0 should be initial and colored `true` and state 1 should be colored `false`. This can be done as follows
     /// ```
-    /// use automata::{Void, ts::TSBuilder};
+    /// use automata::{Void, ts::Builder};
     ///
-    /// let ts = TSBuilder::default()
+    /// let ts = Builder::default()
     ///     .with_state_colors([true, false]) // colors given in the order of the states
     ///     .with_transitions([(0, 'a', Void, 0), (0, 'b', Void, 1), (1, 'a', Void, 1), (1, 'b', Void, 0)])
     ///     .into_dfa(0); // 0 is the initial state
     /// ```
-    pub fn builder() -> TSBuilder<Q, C> {
-        TSBuilder::default()
+    pub fn builder() -> Builder<Q, C> {
+        Builder::default()
     }
 }
 
@@ -693,6 +629,9 @@ impl<A: Alphabet, Q: Color, C: Color, const DET: bool> TransitionSystem
     }
 
     fn edges_from(&self, state: StateIndex<Self>) -> Option<Self::EdgesFromIter<'_>> {
+        if !self.states.get(state.into_usize())?.is_occupied() {
+            return None;
+        }
         Some(NTSEdgesFromIter::new(
             &self.edges,
             self.first_out_edge(state.into_usize()),
@@ -700,16 +639,7 @@ impl<A: Alphabet, Q: Color, C: Color, const DET: bool> TransitionSystem
     }
 
     fn state_color(&self, state: StateIndex<Self>) -> Option<Self::StateColor> {
-        if state.into_usize() >= self.states.len() {
-            panic!(
-                "index {state} is out of bounds, there are only {} states",
-                self.states.len()
-            );
-        }
-        assert!(state.into_usize() < self.states.len());
-        self.states
-            .get(state.into_usize())
-            .map(|x| x.color().unwrap().clone())
+        self.states.get(state.into_usize())?.color().cloned()
     }
 }
 
@@ -857,13 +787,13 @@ fn recast<A: Alphabet, Q: Color, C: Color, const DET: bool, const OUT_DET: bool>
 
 #[cfg(test)]
 mod tests {
+    use crate::TransitionSystem;
     use crate::alphabet::CharAlphabet;
-    use crate::ts::{Deterministic, ForAlphabet, Sproutable, TSBuilder};
-    use crate::{TransitionSystem, ts::LinkedListDeterministic};
+    use crate::ts::{Builder, Deterministic, ForAlphabet, Sproutable};
 
     #[test]
     fn dts_equality() {
-        let first = TSBuilder::default()
+        let first = Builder::default()
             .with_state_colors([0, 1])
             .with_edges([
                 (0, 'a', 100u32, 0),
@@ -872,7 +802,7 @@ mod tests {
                 (1, 'b', 2000, 1),
             ])
             .into_dts();
-        let second = TSBuilder::default()
+        let second = Builder::default()
             .with_state_colors([0, 1])
             .with_edges([
                 (0, 'b', 1000, 1),
@@ -886,7 +816,7 @@ mod tests {
 
     #[test]
     fn remove_edge() {
-        let mut ts = LinkedListDeterministic::for_alphabet(CharAlphabet::of_size(2));
+        let mut ts = crate::DTS::for_alphabet(CharAlphabet::of_size(2));
 
         ts.add_state(0);
         ts.add_state(1);
