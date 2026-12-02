@@ -24,18 +24,14 @@ use tracing::{debug, warn};
 
 /// A sufficient criterion for d-size = hd-size, checked on the canonical minimal HD-tNCW `C`.
 ///
-/// [`Criterion::Residual`] implies [`Criterion::Deterministic`] and [`Criterion::Cell`], and both
-/// of these imply [`Criterion::Successor`]: if `C` is deterministic, every target class of a dead
+/// [`Criterion::Deterministic`] and [`Criterion::Cell`] both imply [`Criterion::Successor`]: if
+/// `C` is deterministic, every target class of a dead
 /// pair is a singleton, so the safe successors compared by the successor criterion coincide.
 /// [`Criterion::Deterministic`] and [`Criterion::Cell`] are incomparable: `C` can be deterministic
 /// although a cell has no maximum (`rem:det-not-singleton` in the thesis), and every cell of the
 /// nondeterministic `C` of "finitely many `a`s or finitely many `b`s" is a singleton.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Criterion {
-    /// hd equals the number of language classes (residuals), i.e. every class of `C` is a
-    /// singleton, so `C` is deterministic already. This is the case iff the language has an
-    /// informative right congruence for tDCWs (`pro:irc` in the thesis).
-    Residual,
     /// `C` is deterministic (the trivial criterion, `pro:trivial-criterion` in the thesis), i.e.
     /// every pair `(q, σ)` without a safe `σ`-transition has a target class with a single state.
     /// Then `C` itself is a tDCW with hd states.
@@ -53,17 +49,11 @@ pub enum Criterion {
 
 impl Criterion {
     /// All criteria.
-    pub const ALL: [Criterion; 4] = [
-        Self::Residual,
-        Self::Deterministic,
-        Self::Cell,
-        Self::Successor,
-    ];
+    pub const ALL: [Criterion; 3] = [Self::Deterministic, Self::Cell, Self::Successor];
 
     /// A short name, e.g. for column headers.
     pub fn name(&self) -> &'static str {
         match self {
-            Self::Residual => "residual",
             Self::Deterministic => "deterministic",
             Self::Cell => "cell",
             Self::Successor => "successor",
@@ -293,7 +283,6 @@ impl HdCharacteristics {
     /// Returns `true` iff the given criterion holds.
     pub fn holds(&self, criterion: Criterion) -> bool {
         match criterion {
-            Criterion::Residual => self.classes.len() == self.hd(),
             Criterion::Deterministic => self.minimal.is_deterministic(),
             Criterion::Cell => self.cells.iter().all(|c| c.maximum.is_some()),
             Criterion::Successor => !matches!(self.successor, SuccessorPruning::Ambiguous { .. }),
@@ -953,11 +942,7 @@ mod tests {
         assert_eq!(hd.cells[0].maximum, None);
         assert_eq!(
             hd.only_sufficient(),
-            vec![
-                Criterion::Residual,
-                Criterion::Deterministic,
-                Criterion::Cell
-            ]
+            vec![Criterion::Deterministic, Criterion::Cell]
         );
         assert!(matches!(hd.cyclic, CyclicPruning::NoMaximum { .. }));
         let Some(dcw) = hd.successor.verified() else {
@@ -1238,20 +1223,10 @@ mod tests {
         assert_eq!(hd.classes, vec![vec![0], vec![1, 2]]);
         assert_eq!(hd.prunings, 1);
         assert!(hd.holds(Criterion::Deterministic));
-        assert!(!hd.holds(Criterion::Residual) && !hd.holds(Criterion::Cell));
+        assert!(!hd.holds(Criterion::Cell));
         assert!(hd.holds(Criterion::Successor));
         assert_eq!(hd.d_equals_hd(), Some(true));
         assert!(hd.refuted().is_empty());
-    }
-
-    #[test]
-    fn residual_implies_deterministic() {
-        // "finitely many `b`s": a single state, deterministic
-        let ncw = NCW::builder()
-            .with_edges([(0, 'a', false, 0), (0, 'b', true, 0)])
-            .into_ncw(0);
-        let hd = ncw.hd_characteristics(1000).unwrap();
-        assert!(hd.holds(Criterion::Residual) && hd.holds(Criterion::Deterministic));
     }
 
     #[test]

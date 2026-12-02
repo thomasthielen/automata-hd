@@ -12,7 +12,7 @@ Related crates that stay elsewhere: `hoars` (HOA parser, `leonbohn/hoars`, depen
 
 ```shell
 cargo build --all-targets
-cargo test                         # 169 unit tests, 49 doctests; `--features random` adds 15 unit tests; `--all-features`: 188 (6 ignored, incl. Spot), 50 doctests
+cargo test                         # 168 unit tests, 49 doctests; `--features random` adds 15 unit tests; `--all-features`: 187 (6 ignored, incl. Spot), 50 doctests
 cargo fmt --check
 cargo clippy --all-targets --all-features -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps

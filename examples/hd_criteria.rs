@@ -34,7 +34,7 @@
 //!   would be a class of its own, so this is the same in both conventions);
 //!   `max_maximal_states`: the largest number of maximal states of a cell (a cell has a maximum
 //!   iff this is 1).
-//! - `residual`, `deterministic`, `cell`, `successor`: whether the criterion holds (`1`/`0`);
+//! - `deterministic`, `cell`, `successor`: whether the criterion holds (`1`/`0`);
 //!   `deterministic` is the trivial criterion (`C` is deterministic), see [`Criterion`].
 //! - `d_eq_hd`: `1` if `C` is DBP (d = hd), `0` if not (d > hd), empty if the search was skipped
 //!   as there are more than `max_prunings` candidate prunings (`candidate_prunings`).

@@ -385,14 +385,10 @@ mod tests {
                 "seed {seed}"
             );
             // the trivial criterion: a deterministic `C` is a tDCW, and it implies the successor
-            // criterion; the residual criterion implies both
+            // criterion
             if hd.holds(Criterion::Deterministic) {
                 assert_eq!(hd.d_equals_hd(), Some(true), "seed {seed}");
                 assert!(hd.holds(Criterion::Successor), "seed {seed}");
-            }
-            if hd.holds(Criterion::Residual) {
-                assert!(hd.holds(Criterion::Deterministic), "seed {seed}");
-                assert!(hd.holds(Criterion::Cell), "seed {seed}");
             }
             // the successor criterion is sufficient as well, with the successor pruning, and it
             // holds whenever every class has at most two states
