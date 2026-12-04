@@ -36,7 +36,7 @@ impl Default for LayeredParameters {
     }
 }
 
-/// A two-layer HD-tNCW, generalizing the canonical automaton `A≡L` of \[LW25, Definition 3.7\].
+/// A two-layer HD-tNCW, i.e. the semantics of a two-layer layered automaton of \[CLW26\].
 ///
 /// Layer 1 is a complete deterministic transition system `τ` over the Layer-1 states `P`.
 /// Layer 2 consists of the states of the automaton, each with a parent in `P`, and is subject to
@@ -46,22 +46,25 @@ impl Default for LayeredParameters {
 /// - R3: every Layer-1 state has a child,
 /// - R4 (normal): safe transitions do not leave their safe component.
 ///
-/// In `A≡L`, Layer 1 is the right congruence `∼L`, the states are the pointed classes `[u, v]`
-/// with parent `[uv]`, and R1, R3 and R4 hold by definition, \[LW25, Lemma 3.15\] and
-/// \[LW25, Lemma 3.19\]. Unlike R2, `A≡L` is unsafe-saturated: it has the `α`-transitions to all
-/// children of `τ(parent(q), σ)` even if `q` has a safe `σ`-transition. Dropping them keeps the
-/// automaton `α`-homogeneous, as in \[AK22\], and does not affect history determinism: the proof of
-/// \[LW25, Lemma 2.2\] uses unsafe-saturation only for a state without a safe transition on the
-/// letter, which is exactly where R2 adds `α`-transitions, and the state it needs is among
-/// these targets, since all transitions are level by R1 and R2. Here, Layer 1 may be finer than
-/// `∼L`, and the states need not be pointed classes, i.e. the automaton need not be safe-minimal
-/// or safe-centralized.
+/// In terms of \[CLW26\], the safe transitions form the second layer, R1 makes the parent map a
+/// morphism to the first layer, R3 makes the leaves exactly the states of the automaton, and R2 is
+/// the semantics. R4 is an additional requirement.
 ///
-/// States with the same parent have the same language, and every state is HD, so the result is
-/// a valid input for [`NCW::minimize`] and [`NCW::hd_characteristics`]. Every language of a
-/// HD-tNCW has such a representation, as the canonical minimal HD-tNCW is two-layered itself.
+/// States with the same parent have the same language, and every state is HD, by
+/// \[CLW26, Theorem 13, Corollary 14 and Proposition 16\]. These require the layered automaton to
+/// be consistent, which always holds with two layers: only a Layer-2 state `q` can strongly accept
+/// a word, and only if it reads the word safely, but then its parent does not strongly reject it.
+/// As there is at most one safe transition per state and letter, the automaton is also safe
+/// deterministic, so it is a valid input for [`NCW::minimize`] and [`NCW::hd_characteristics`].
+///
+/// Layer 1 may be finer than the right congruence `∼L`, and the automaton need not be safe-minimal
+/// or safe-centralized. Every language of a HD-tNCW has such a representation, as the canonical
+/// minimal HD-tNCW is two-layered itself.
 ///
 /// The initial state is state 0, whose parent is the initial Layer-1 state 0.
+///
+/// \[CLW26\] Antonio Casares, Christof Löding, Igor Walukiewicz: *Layered Automata: A Canonical
+/// Model for Automata over Infinite Words*, LICS 2026.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LayeredNcw {
     tau: Vec<Vec<usize>>,
