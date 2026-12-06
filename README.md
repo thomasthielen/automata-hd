@@ -41,7 +41,7 @@ python scripts/summarize.py results/layered.csv
 python scripts/summarize.py results/uniform-*.csv
 ```
 
-The two-layer run takes about 10 minutes, and the four tDCW runs about an hour together.
+Most of the running time is spent in Spot's SAT-based minimization, which is only run for samples that no pruning certifies as DBP and is stopped after `spot_timeout` seconds (600 by default). The two-layer run takes about half an hour, most of it in two such minimizations that reach the timeout.
 
 All arguments and CSV columns are documented at the top of [`examples/hd_criteria.rs`](examples/hd_criteria.rs). The flag `spot` needs Spot's `autfilt`. On Windows, Spot is run inside WSL by default; another launcher can be given in the environment variable `AUTOMATA_SPOT` (see the `spot` module).
 

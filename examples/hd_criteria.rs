@@ -10,7 +10,7 @@
 //!
 //! Arguments (all optional, as `key=value`): `generator` (`layered` (default) for
 //! [`LayeredNcw::random`], `uniform` for [`generate_random_dcw`]), `samples` (default 1000),
-//! `seed` (0; sample `i` uses seed `seed + i`), `symbols` (2), `max_prunings` (3000), `out`
+//! `seed` (0; sample `i` uses seed `seed + i`), `symbols` (2), `max_prunings` (10000), `out`
 //! (stdout). For `layered`: `layer1` (4; the Layer-1 size of each sample is drawn from
 //! `1..=layer1`), `children` (3), `safe` (0.75). For `uniform`: `size` (5; states before
 //! removing unreachable ones), `alpha` (0.3; probability of an `α`-transition). For `spot`:
@@ -97,7 +97,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     let samples: u64 = args.get("samples", 1000)?;
     let seed: u64 = args.get("seed", 0)?;
     let symbols: usize = args.get("symbols", 2)?;
-    let max_prunings: u128 = args.get("max_prunings", 3000)?;
+    let max_prunings: u128 = args.get("max_prunings", 10000)?;
     let generator = match generator.as_str() {
         "layered" => Generator::Layered {
             layer1: args.get("layer1", 4)?,
