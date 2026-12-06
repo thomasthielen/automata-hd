@@ -63,6 +63,8 @@ def main():
         ("C_L deterministic", sum(holds(r, "deterministic") for r in rows)),
         ("  of these: a class with several states",
          sum(holds(r, "deterministic") and int(r["max_class_size"]) > 1 for r in rows)),
+        ("  of these: cell criterion fails",
+         sum(holds(r, "deterministic") and not holds(r, "cell") for r in rows)),
         ("cell criterion holds", sum(holds(r, "cell") for r in rows)),
         ("successor criterion holds", sum(holds(r, "successor") for r in rows)),
         ("neither cell nor successor criterion", len(neither)),
