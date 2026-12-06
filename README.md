@@ -29,11 +29,12 @@ mkdir -p results
 cargo run --release --features random --example hd_criteria -- \
   samples=3000 out=results/layered.csv 2> results/layered.log
 
-# random tDCWs as a baseline: four runs with 17 000 samples in total
+# random tDCWs as a baseline: four runs with 17 000 samples in total, with a higher
+# bound on the number of prunings (default 10 000), so that the search decides every sample
 for p in "2 5 0.3 5000" "2 8 0.4 4000" "3 6 0.4 4000" "4 5 0.5 4000"; do
   set -- $p
   cargo run --release --features random --example hd_criteria -- \
-    generator=uniform symbols=$1 size=$2 alpha=$3 samples=$4 \
+    generator=uniform symbols=$1 size=$2 alpha=$3 samples=$4 max_prunings=300000 \
     out=results/uniform-$1-$2-$3.csv 2> results/uniform-$1-$2-$3.log
 done
 ```
@@ -47,7 +48,7 @@ cargo run --release --features spot,random --example hd_criteria -- \
 for p in "2 5 0.3 5000" "2 8 0.4 4000" "3 6 0.4 4000" "4 5 0.5 4000"; do
   set -- $p
   cargo run --release --features spot,random --example hd_criteria -- \
-    generator=uniform symbols=$1 size=$2 alpha=$3 samples=$4 spot spot_timeout=120 \
+    generator=uniform symbols=$1 size=$2 alpha=$3 samples=$4 max_prunings=300000 spot spot_timeout=120 \
     out=results/uniform-$1-$2-$3.csv 2> results/uniform-$1-$2-$3.log
 done
 ```
