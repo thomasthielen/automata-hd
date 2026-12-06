@@ -1,0 +1,17 @@
+   Compiling automata v0.1.0 (C:\_programming\Code\master-thesis\automata)
+    Finished `release` profile [optimized] target(s) in 1.40s
+     Running `target\release\examples\hd_criteria.exe samples=3000 spot out=results/layered.csv`
+hd_criteria c8f25a0 | generator=layered samples=3000 seed=0 symbols=2 max_prunings=10000 layer1=4 children=3 safe=0.75 spot spot_timeout=600 out=results/layered.csv
+autfilt (spot) 2.16.1
+3000 samples: d = hd 2995, d > hd 5, undecided 0
+  deterministic holds   1826 | fails although d = hd   1169
+  cell          holds   2242 | fails although d = hd    753
+  successor     holds   2672 | fails although d = hd    323
+  witness for d = hd: cell 2242, search 323, successor 430
+  Spot: C equivalent for 3000 samples, different or failed for 0
+  Spot: 3235 prunings equivalent, 0 different or failed
+  Spot: hd = 7 (not DBP), d = timeout
+  Spot: hd = 3 (not DBP), d = 6
+  Spot: hd = 5 (not DBP), d = 6
+  Spot: hd = 3 (not DBP), d = 6
+  Spot: hd = 8 (not DBP), d = timeout
