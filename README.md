@@ -4,6 +4,37 @@
 ![MSRV](https://img.shields.io/badge/rustc-1.88+-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
+## About this fork
+
+This is a fork of [`automata`](https://github.com/leonbohn/automata) (based on release 0.1.0) with the implementation for the master's thesis *History-deterministic and deterministic co-Büchi automata* (Thomas Thielen, 2026). The version used in the thesis is tagged `thesis-v1.0` and archived on Zenodo ([doi:10.5281/zenodo.24507041](https://doi.org/10.5281/zenodo.24507041)).
+
+The main additions are:
+
+- `automaton::omega::co_buchi`: tNCWs and tDCWs, and the minimization of HD-tNCWs by Abu Radi and Kupferman (normalization, safe centralization, safe minimization).
+- `automaton::omega::co_buchi::dbp`: the sufficient criteria for d-size = hd-size, the cyclic and the successor pruning, and the search for an equivalent deterministic pruning.
+- `games`: a parity game solver, used for language containment between states of an HD-tNCW.
+- `random::layered`: the generator of random two-layer HD-tNCWs.
+- `hoa` and `spot`: HOA import and export of co-Büchi automata, and calls to [Spot](https://spot.lre.epita.fr/) (feature `spot`) for independent cross-checks.
+
+### Reproducing the experiments
+
+The experiments are run by the example `hd_criteria`, which writes one CSV row per sample:
+
+```shell
+# two-layer HD-tNCWs
+cargo run --release --features random --example hd_criteria -- samples=3000 out=layered.csv
+# random tDCWs as a baseline
+cargo run --release --features random --example hd_criteria -- generator=uniform symbols=2 size=8 alpha=0.4 out=uniform.csv
+# additionally cross-check every sample with Spot
+cargo run --release --features spot,random --example hd_criteria -- samples=3000 spot out=spot.csv
+```
+
+<!-- TODO: replace by the exact commands behind the results table of the thesis (all four uniform runs) -->
+
+All arguments and CSV columns are documented at the top of [`examples/hd_criteria.rs`](examples/hd_criteria.rs). The flag `spot` needs Spot's `autfilt`. On Windows, Spot is run inside WSL by default; another launcher can be given in the environment variable `AUTOMATA_SPOT` (see the `spot` module).
+
+---
+
 A Rust library for working with [transition systems and automata](https://en.wikipedia.org/wiki/Finite-state_machine) over finite **and** infinite words.
 
 Build a DFA or a parity automaton in a few lines, combine automata with boolean operations, minimize them, check equivalence and inclusion, decompose them into strongly connected components, and read or write them in the [HOA](https://adl.github.io/hoaf/) format that is understood by tools like [Spot](https://spot.lre.epita.fr/).
