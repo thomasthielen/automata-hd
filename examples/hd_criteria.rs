@@ -1,6 +1,6 @@
 //! Draws random two-layer HD-tNCWs (or, as a baseline, uniformly random tDCWs), minimizes them
-//! and checks the sufficient criteria for d-size = hd-size against an exact DBP search. Writes one CSV row per sample (UTF-8) to stdout
-//! or to the file given by `out`, and a summary to stderr.
+//! and checks the sufficient criteria for d-size = hd-size against an exact DBP search. Writes one
+//! CSV row per sample (UTF-8) to stdout or to the file given by `out`, and a summary to stderr.
 //!
 //! ```shell
 //! cargo run --release --features random --example hd_criteria -- samples=1500 out=hd.csv
@@ -13,12 +13,18 @@
 //! `seed` (0; sample `i` uses seed `seed + i`), `symbols` (2), `max_prunings` (3000), `out`
 //! (stdout). For `layered`: `layer1` (4; the Layer-1 size of each sample is drawn from
 //! `1..=layer1`), `children` (3), `safe` (0.75). For `uniform`: `size` (5; states before
-//! removing unreachable ones), `alpha` (0.3; probability of an `α`-transition),
-//! `spot_timeout` (600; seconds per SAT minimization, see below; `0` skips it, so that `spot`
-//! only checks equivalence). Flags: `spot` cross-checks
-//! every sample with Spot's `autfilt` (needs the feature `spot`, see [`automata::spot`]) and adds
-//! the columns `spot_minimal`, `spot_prunings`, `spot_d` and `spot_d_total`; `automata` adds the columns
-//! `minimal_hd_tncw` and `minimal_tdcw`.
+//! removing unreachable ones), `alpha` (0.3; probability of an `α`-transition). For `spot`:
+//! `spot_timeout` (600; seconds per SAT minimization, `0` skips it, so that only equivalence is
+//! checked).
+//!
+//! Flags: `spot` cross-checks every sample with Spot's `autfilt` (needs the feature `spot`, see
+//! [`automata::spot`]) and adds the columns `spot_minimal`, `spot_prunings`, `spot_d` and
+//! `spot_d_total`; `automata` adds the columns `minimal_hd_tncw` and `minimal_tdcw`.
+//!
+//! Unknown arguments, invalid values and options without effect (e.g. `layer1` with
+//! `generator=uniform`) are errors. The first line on stderr records the commit (`git describe`,
+//! `-dirty` for uncommitted changes) and all effective arguments, followed by the version of
+//! `autfilt` with `spot`.
 //!
 //! Columns:
 //! - `seed`: the seed of the sample; `layer1_size`, `ncw_size`: Layer-1 size (empty for
@@ -47,10 +53,11 @@
 //!   successor, search); `equivalent` only if Spot confirms all of them, empty if there is none.
 //! - `spot_d`: unless a pruning certifies d = hd, the size of a minimal tDCW computed by Spot
 //!   ([`Spot::min_dcw`](automata::spot::Spot::min_dcw), SAT-based), without a rejecting sink as
-//!   for `hd`; empty if `spot_timeout=0`; `timeout` if it took longer than `spot_timeout` seconds (via coreutils `timeout`
-//!   appended to the launcher), `error` if Spot failed. Spot's tDCW is checked to be
-//!   equivalent to the generated tNCW. `spot_d_total`: `spot_d + empty_residual`, the size of a
-//!   minimal total tDCW, if `spot_d` is a number, and otherwise the same as `spot_d`.
+//!   for `hd`; empty if `spot_timeout=0`, `timeout` if it took longer than `spot_timeout`
+//!   seconds (via coreutils `timeout` appended to the launcher), `none` if no tDCW exists,
+//!   `error` if Spot failed. Spot's tDCW is checked to be equivalent to the generated tNCW.
+//!   `spot_d_total`: `spot_d + empty_residual`, the size of a minimal total tDCW, if `spot_d` is
+//!   a number, and otherwise the same as `spot_d`.
 //! - `minimal_hd_tncw` is `C`, and `minimal_tdcw` the witness (same state numbering), written as
 //!   `init q` followed by the transitions `q-σ->p` (safe) and `q-σ=>p` (`α`).
 //!
@@ -66,11 +73,13 @@ use automata::automaton::{Criterion, CyclicPruning, HdCharacteristics, Pruning, 
 use automata::random::{LayeredNcw, LayeredParameters, generate_random_dcw};
 use automata::{Pointed, TransitionSystem};
 use rand::{Rng, SeedableRng, rngs::StdRng};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
+use std::fmt::Display;
 use std::fs::File;
 use std::io::{BufWriter, Write};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
+use std::str::FromStr;
 
 fn main() -> ExitCode {
     match run() {
@@ -83,45 +92,52 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<(), Box<dyn Error>> {
-    let mut args: BTreeMap<String, String> = BTreeMap::new();
-    for arg in std::env::args().skip(1) {
-        let (key, value) = arg.split_once('=').unwrap_or((&arg, ""));
-        args.insert(key.to_string(), value.to_string());
-    }
-    let number = |key: &str, default: f64| -> f64 {
-        args.get(key)
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(default)
+    let mut args = Args::parse(std::env::args().skip(1))?;
+    let generator: String = args.get("generator", "layered".to_string())?;
+    let samples: u64 = args.get("samples", 1000)?;
+    let seed: u64 = args.get("seed", 0)?;
+    let symbols: usize = args.get("symbols", 2)?;
+    let max_prunings: u128 = args.get("max_prunings", 3000)?;
+    let generator = match generator.as_str() {
+        "layered" => Generator::Layered {
+            layer1: args.get("layer1", 4)?,
+            parameters: LayeredParameters {
+                symbols,
+                layer1_size: 1,
+                max_children: args.get("children", 3)?,
+                safe_probability: args.get("safe", 0.75)?,
+            },
+        },
+        "uniform" => {
+            let size: usize = args.get("size", 5)?;
+            let alpha: f64 = args.get("alpha", 0.3)?;
+            if size == 0 || !(0.0..=1.0).contains(&alpha) {
+                return Err("`uniform` needs size >= 1 and alpha in [0, 1]".into());
+            }
+            Generator::Uniform { size, alpha }
+        }
+        other => return Err(format!("unknown generator `{other}`").into()),
     };
-    let samples = number("samples", 1000.0) as u64;
-    let seed = number("seed", 0.0) as u64;
-    let layer1 = number("layer1", 4.0) as usize;
-    let max_prunings = number("max_prunings", 3000.0) as u128;
-    let parameters = LayeredParameters {
-        symbols: number("symbols", 2.0) as usize,
-        layer1_size: layer1,
-        max_children: number("children", 3.0) as usize,
-        safe_probability: number("safe", 0.75),
-    };
-    let uniform = match args.get("generator").map(String::as_str) {
-        None | Some("layered") => false,
-        Some("uniform") => true,
-        Some(other) => return Err(format!("unknown generator `{other}`").into()),
-    };
-    let size = number("size", 5.0) as usize;
-    let alpha = number("alpha", 0.3);
-    if uniform && (size == 0 || !(0.0..=1.0).contains(&alpha)) {
-        return Err("`uniform` needs size >= 1 and alpha in [0, 1]".into());
-    }
-    let spot = args.contains_key("spot");
+    let spot = args.flag("spot");
     if spot && !cfg!(feature = "spot") {
         return Err("the flag `spot` needs the feature `spot`".into());
     }
-    let spot_timeout = number("spot_timeout", 600.0) as u64;
-    let automata = args.contains_key("automata");
-    let mut out: Box<dyn Write> = match args.get("out") {
-        Some(path) if !path.is_empty() => Box::new(BufWriter::new(File::create(path)?)),
-        _ => Box::new(BufWriter::new(std::io::stdout().lock())),
+    let spot_timeout: u64 = if spot {
+        args.get("spot_timeout", 600)?
+    } else {
+        0
+    };
+    let automata = args.flag("automata");
+    let out_path = args.optional("out");
+    args.check_all_used()?;
+
+    eprintln!("hd_criteria {} | {}", commit(), args.used.join(" "));
+    if spot {
+        eprintln!("{}", spot_version()?);
+    }
+    let mut out: Box<dyn Write> = match out_path {
+        Some(path) => Box::new(BufWriter::new(File::create(path)?)),
+        None => Box::new(BufWriter::new(std::io::stdout().lock())),
     };
 
     let mut header = vec![
@@ -151,17 +167,20 @@ fn run() -> Result<(), Box<dyn Error>> {
     for sample in 0..samples {
         let seed = seed + sample;
         let rng = &mut StdRng::seed_from_u64(seed);
-        let (layer1_size, ncw): (String, NCW) = if uniform {
-            let dcw = generate_random_dcw(parameters.symbols, size, alpha, rng);
-            (String::new(), dcw.into_ncw())
-        } else {
-            let parameters = LayeredParameters {
-                layer1_size: rng.gen_range(1..=layer1.max(1)),
-                ..parameters
-            };
-            let layered = LayeredNcw::random(parameters, rng)
-                .map_err(|e| format!("invalid parameters: {e}"))?;
-            (layered.layer1_size().to_string(), layered.to_ncw())
+        let (layer1_size, ncw): (String, NCW) = match generator {
+            Generator::Uniform { size, alpha } => {
+                let dcw = generate_random_dcw(symbols, size, alpha, rng);
+                (String::new(), dcw.into_ncw())
+            }
+            Generator::Layered { layer1, parameters } => {
+                let parameters = LayeredParameters {
+                    layer1_size: rng.gen_range(1..=layer1.max(1)),
+                    ..parameters
+                };
+                let layered = LayeredNcw::random(parameters, rng)
+                    .map_err(|e| format!("invalid parameters: {e}"))?;
+                (layered.layer1_size().to_string(), layered.to_ncw())
+            }
         };
         let hd = ncw
             .hd_characteristics(max_prunings)
@@ -229,6 +248,131 @@ fn run() -> Result<(), Box<dyn Error>> {
     out.flush()?;
     summary.print(samples);
     Ok(())
+}
+
+/// The generator of the samples, with its parameters.
+#[derive(Clone, Copy)]
+enum Generator {
+    /// [`LayeredNcw::random`], with a Layer-1 size drawn from `1..=layer1` per sample.
+    Layered {
+        layer1: usize,
+        parameters: LayeredParameters,
+    },
+    /// [`generate_random_dcw`].
+    Uniform { size: usize, alpha: f64 },
+}
+
+/// The command-line arguments: options `key=value` and flags `key`.
+struct Args {
+    options: BTreeMap<String, String>,
+    flags: BTreeSet<String>,
+    /// the options and the flags read so far
+    read_options: BTreeSet<String>,
+    read_flags: BTreeSet<String>,
+    /// the options and flags read so far, with their effective values
+    used: Vec<String>,
+}
+
+impl Args {
+    fn parse(args: impl Iterator<Item = String>) -> Result<Self, String> {
+        let mut parsed = Self {
+            options: BTreeMap::new(),
+            flags: BTreeSet::new(),
+            read_options: BTreeSet::new(),
+            read_flags: BTreeSet::new(),
+            used: vec![],
+        };
+        for arg in args {
+            let new = match arg.split_once('=') {
+                Some((key, value)) => parsed
+                    .options
+                    .insert(key.to_string(), value.to_string())
+                    .is_none(),
+                None => parsed.flags.insert(arg.clone()),
+            };
+            if !new {
+                return Err(format!("argument `{arg}` is given twice"));
+            }
+        }
+        Ok(parsed)
+    }
+
+    /// The value of the option `key`, or `default` if it is not given.
+    fn get<T: FromStr + Display>(&mut self, key: &str, default: T) -> Result<T, String> {
+        self.read_options.insert(key.to_string());
+        let value = match self.options.get(key) {
+            Some(value) => value
+                .parse()
+                .map_err(|_| format!("invalid value `{value}` for `{key}`"))?,
+            None => default,
+        };
+        self.used.push(format!("{key}={value}"));
+        Ok(value)
+    }
+
+    /// The value of the option `key`, if it is given and not empty.
+    fn optional(&mut self, key: &str) -> Option<String> {
+        self.read_options.insert(key.to_string());
+        let value = self.options.get(key).filter(|v| !v.is_empty()).cloned()?;
+        self.used.push(format!("{key}={value}"));
+        Some(value)
+    }
+
+    /// Whether the flag `key` is given.
+    fn flag(&mut self, key: &str) -> bool {
+        self.read_flags.insert(key.to_string());
+        let given = self.flags.contains(key);
+        if given {
+            self.used.push(key.to_string());
+        }
+        given
+    }
+
+    /// Fails if an argument was given that was not read, as it is unknown or has no effect.
+    fn check_all_used(&self) -> Result<(), String> {
+        let options = self
+            .options
+            .keys()
+            .filter(|k| !self.read_options.contains(*k));
+        let flags = self.flags.iter().filter(|k| !self.read_flags.contains(*k));
+        let unused: Vec<&str> = options.chain(flags).map(String::as_str).collect();
+        if unused.is_empty() {
+            Ok(())
+        } else {
+            Err(format!(
+                "unknown arguments, or arguments without effect here: {}",
+                unused.join(" ")
+            ))
+        }
+    }
+}
+
+/// The commit of this crate, as given by `git describe`, with `-dirty` if there are uncommitted
+/// changes, or `unknown commit` if `git` fails.
+fn commit() -> String {
+    Command::new("git")
+        .args(["-C", env!("CARGO_MANIFEST_DIR")])
+        .args([
+            "describe", "--tags", "--always", "--dirty", "--match", "thesis-*",
+        ])
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
+        .unwrap_or_else(|| "unknown commit".to_string())
+}
+
+/// The version of Spot, or an error if it cannot be run.
+#[cfg(feature = "spot")]
+fn spot_version() -> Result<String, String> {
+    automata::spot::Spot::from_env()
+        .version()
+        .map_err(|e| format!("the flag `spot` needs Spot: {e}"))
+}
+
+#[cfg(not(feature = "spot"))]
+fn spot_version() -> Result<String, String> {
+    Err("the flag `spot` needs the feature `spot`".to_string())
 }
 
 /// What certifies d = hd: `cell` (the cyclic pruning), `successor` (the successor pruning),

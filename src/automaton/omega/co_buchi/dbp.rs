@@ -2,17 +2,14 @@
 //! d-size = hd-size that are checked on the canonical minimal HD-tNCW `C` of a language.
 //!
 //! A tDCW with `|C|` states exists iff `C` is DBP, i.e. iff removing `α`-transitions turns `C`
-//! into an equivalent deterministic automaton. Whether a pruning is equivalent does not depend on
-//! which state of the class of the initial state is initial (this is shown in the thesis), so the
-//! search keeps the initial state of `C`. A pruning found by [`NCW::hd_characteristics`] is a certificate for d = hd by
-//! itself: it is a tDCW with hd states whose equivalence is checked by the search. The converse,
-//! "not DBP ⇒ d > hd", relies on the thesis result that every minimal tDCW, once normalized,
-//! embeds into `C` via the safe isomorphism of \[AK22, Theorem 4.2\].
+//! into an equivalent deterministic automaton (shown in the thesis, via the safe isomorphism of
+//! \[AK22, Theorem 4.2\]). Whether a pruning is equivalent does not depend on which state of its
+//! class is initial, so the search keeps the initial state of `C`.
 //!
-//! Before searching, [`NCW::hd_characteristics`] builds the *cyclic pruning* (see
-//! [`CyclicPruning`]), which needs no search and is equivalent to `C` whenever the cell criterion
-//! holds. It is checked for equivalence like every other pruning, so it is a certificate for
-//! d = hd by itself, also for automata that are too large for the search.
+//! Every pruning is checked for equivalence, so a pruning found by [`NCW::hd_characteristics`]
+//! certifies d = hd by itself. Before searching, it tries the cyclic and the successor pruning
+//! (see [`CyclicPruning`] and [`SuccessorPruning`]), which need no search and are equivalent to
+//! `C` whenever the respective criterion holds.
 
 use super::{DCW, NCW};
 use crate::alphabet::{Alphabet, CharAlphabet};
@@ -24,12 +21,10 @@ use tracing::{debug, warn};
 
 /// A sufficient criterion for d-size = hd-size, checked on the canonical minimal HD-tNCW `C`.
 ///
-/// [`Criterion::Deterministic`] and [`Criterion::Cell`] both imply [`Criterion::Successor`]: if
-/// `C` is deterministic, every target class of a dead
-/// pair is a singleton, so the safe successors compared by the successor criterion coincide.
-/// [`Criterion::Deterministic`] and [`Criterion::Cell`] are incomparable: `C` can be deterministic
-/// although a cell has no maximum (`rem:det-not-singleton` in the thesis), and every cell of the
-/// nondeterministic `C` of "finitely many `a`s or finitely many `b`s" is a singleton.
+/// [`Criterion::Deterministic`] and [`Criterion::Cell`] both imply [`Criterion::Successor`], but
+/// are incomparable: `C` can be deterministic although a cell has no maximum
+/// (`rem:det-not-singleton` in the thesis), and every cell of the nondeterministic `C` of
+/// "finitely many `a`s or finitely many `b`s" is a singleton.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Criterion {
     /// `C` is deterministic (the trivial criterion, `pro:trivial-criterion` in the thesis), i.e.
@@ -73,10 +68,9 @@ pub struct Cell {
     /// The states of the cell whose safe language is not strictly contained in the safe language
     /// of another state of the cell, in increasing order.
     pub maxima: Vec<u32>,
-    /// The smallest maximum of the cell, i.e. the smallest state `m` with `x ≾ m` (the safe
-    /// language of `x` is contained in that of `m`) for every state `x` of the cell, if there is
-    /// one. As `C` is safe-minimal, a maximum is unique, and it exists iff `maxima` has exactly
-    /// one element.
+    /// The maximum of the cell, i.e. the state `m` with `x ≾ m` (the safe language of `x` is
+    /// contained in that of `m`) for every state `x` of the cell, if there is one. As `C` is
+    /// safe-minimal, it is unique, and it exists iff `maxima` has exactly one element.
     pub maximum: Option<u32>,
 }
 
@@ -96,17 +90,12 @@ pub enum Pruning {
 ///
 /// The safe components of `C` are ordered cyclically as in [`HdCharacteristics::components`].
 /// The pruning keeps every safe transition and the initial state of `C`. Where a state `q` has no
-/// safe `σ`-transition, it keeps only the `α`-transition to the maximum of the cell `(C′, S_j)`
-/// (see [`Cell::maximum`]),
-/// where `C′` is the class of the `σ`-successors of `q` and `S_j` is the first component after
-/// the one of `q` (cyclically, ending with the one of `q` itself) that contains states of `C′`.
-/// If the cell criterion holds, the pruning is equivalent to `C`: on an accepted word, from some
-/// point on a safe component `S*` contains, at every step, a state of the current class that
-/// reads the rest of the word safely. The cyclic order never skips `S*`, and once the run lands in
-/// `S*` on the maximum of a cell, it reads the rest of the word safely as well.
+/// safe `σ`-transition, it keeps only the `α`-transition to the maximum (see [`Cell::maximum`])
+/// of the cell of the class `K` of the `σ`-successors of `q` in the first component after the
+/// one of `q` (cyclically, ending with the one of `q`) that meets `K`.
 ///
-/// The cyclic pruning is defined only if the cell criterion holds, so it is verified iff
-/// [`Criterion::Cell`] holds (unless `C` is not normal).
+/// The cyclic pruning is defined iff [`Criterion::Cell`] holds, and it is then equivalent to `C`
+/// (proved in the thesis).
 #[derive(Debug, Clone)]
 pub enum CyclicPruning {
     /// The cyclic pruning, checked to be equivalent to `C`. Its states are numbered as in
@@ -129,8 +118,8 @@ pub enum CyclicPruning {
         /// The missing target.
         target: u32,
     },
-    /// The cyclic pruning could be built, but it is not equivalent to `C`. This would contradict
-    /// the sufficiency of the cell criterion, unless `C` is not normal.
+    /// The cyclic pruning is not equivalent to `C`, which contradicts the sufficiency of the cell
+    /// criterion.
     NotEquivalent(DCW),
 }
 
@@ -165,10 +154,7 @@ impl CyclicPruning {
 /// there are several strongly equivalent ones). If `T` is empty in every cell, it keeps the
 /// `α`-transition to the smallest target.
 ///
-/// If [`Criterion::Successor`] holds, the pruning is equivalent to `C`: on an accepted word, from
-/// some point on a safe component `S*` contains, at every step, a state of the current class that
-/// reads the rest of the word safely, and so does a maximal state of its cell. Hence the walk
-/// never passes `S*`, and once it stops in `S*`, the run reads the rest of the word safely.
+/// If [`Criterion::Successor`] holds, the pruning is equivalent to `C` (proved in the thesis).
 #[derive(Debug, Clone)]
 pub enum SuccessorPruning {
     /// The successor pruning, checked to be equivalent to `C`. Its states are numbered as in
@@ -195,8 +181,8 @@ pub enum SuccessorPruning {
         /// The missing target.
         target: u32,
     },
-    /// The successor pruning could be built, but it is not equivalent to `C`. This would
-    /// contradict the sufficiency of the successor criterion, unless `C` is not normal.
+    /// The successor pruning is not equivalent to `C`, although the successor criterion holds,
+    /// which contradicts its sufficiency.
     NotEquivalent(DCW),
 }
 
@@ -253,17 +239,11 @@ impl HdCharacteristics {
 
     /// Returns `true` iff `L ≠ ∅` and some residual `u⁻¹L` of the language `L` is empty.
     ///
-    /// These are exactly the languages for which the size of a minimal HD-tNCW, or of a minimal
-    /// tDCW, depends on whether a rejecting sink is counted: [`Self::hd`] follows \[AK22,
-    /// Remark 3.7\] and does not count it, while a *total* automaton for such a language needs
-    /// one more state (see [`Self::hd_total`]). For `L = ∅`, both conventions give one state.
-    ///
-    /// `C` is semantically deterministic, so the residual `u⁻¹L` is the language of every state
-    /// that `C` reaches on `u`, and `(uσ)⁻¹L` is empty iff no `σ`-transition of such a state leads
-    /// to a state with a nonempty language. Hence, this holds iff `L(C) ≠ ∅` and a reachable
-    /// state of `C` has no `σ`-transition into a state with a nonempty language for some `σ`.
-    /// As `C` has no states with an empty language unless `L = ∅` (see [`NCW::minimize`]), this
-    /// means that `L ≠ ∅` and `C` is not complete.
+    /// These are exactly the languages for which the size of a minimal HD-tNCW or tDCW depends on
+    /// whether a rejecting sink is counted: [`Self::hd`] does not count it \[AK22, Remark 3.7\],
+    /// while a *total* automaton needs one more state (see [`Self::hd_total`]). As `C` is
+    /// semantically deterministic and has no state with an empty language unless `L = ∅`, this
+    /// holds iff `L ≠ ∅` and `C` is not complete.
     pub fn has_empty_residual(&self) -> bool {
         Indexed::of(&self.minimal).has_empty_residual()
     }
@@ -330,13 +310,11 @@ impl NCW {
     /// safe components and cells, the [`Criterion`]s, the [`CyclicPruning`], the
     /// [`SuccessorPruning`], and whether `C` is DBP.
     ///
-    /// If the cyclic or the successor pruning is verified, it is the result and there is no
-    /// search. Otherwise the
-    /// DBP search tries every choice of one `α`-successor per state and letter, keeping the
-    /// initial state of `C` (moving it within its class would not help), and checks the language
-    /// containment of `C` in the pruned automaton with [`NCW::hd_containment_relation`], which
-    /// is exact here as the pruned automaton is deterministic. It is skipped if there are more
-    /// than `max_prunings` candidates.
+    /// If the cyclic or the successor pruning is verified, it is the result. Otherwise, the DBP
+    /// search tries every choice of one `α`-successor per state and letter, keeping the initial
+    /// state of `C`, and checks the containment of `C` in the pruned automaton with
+    /// [`NCW::hd_containment_relation`], which is exact as the pruned automaton is deterministic.
+    /// It is skipped if there are more than `max_prunings` candidates.
     ///
     /// # Errors
     /// [`Error::InvalidInput`] if `self` is not safe deterministic, which [`NCW::minimize`]
@@ -778,8 +756,8 @@ impl Indexed {
         }
     }
 
-    /// Returns `true` iff `L(self) ⊆ L(other)`, assuming that `other` is deterministic and all
-    /// states of `self` are HD, so that the containment game is exact.
+    /// Returns `true` iff `L(self) ⊆ L(other)`, where `other` is deterministic, so that the
+    /// containment game is exact.
     fn contained_in(&self, other: &Self) -> bool {
         let mut union = Self {
             alphabet: self.alphabet.clone(),

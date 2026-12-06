@@ -98,7 +98,10 @@ def main():
         for r in undecided:
             d = r["spot_d"]
             if d.isdigit():
-                settled["d = hd" if int(d) == int(r["hd"]) else "d > hd"] += 1
+                d, hd = int(d), int(r["hd"])
+                if d < hd:
+                    print(f"WARNING: seed {r['seed']}: Spot finds d = {d} < hd = {hd}")
+                settled["d = hd" if d == hd else "d > hd" if d > hd else "d < hd (ANOMALY)"] += 1
             else:
                 settled[d or "missing"] += 1
         print("undecided samples, settled by Spot:", dict(sorted(settled.items())))

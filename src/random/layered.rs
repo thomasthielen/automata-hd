@@ -50,15 +50,13 @@ impl Default for LayeredParameters {
 /// morphism to the first layer, R3 makes the leaves exactly the states of the automaton, and R2 is
 /// the semantics. R4 is an additional requirement.
 ///
-/// States with the same parent have the same language, and every state is HD, by
-/// \[CLW26, Theorem 13, Corollary 14 and Proposition 16\]. These require the layered automaton to
-/// be consistent, which always holds with two layers: only a Layer-2 state `q` can strongly accept
-/// a word, and only if it reads the word safely, but then its parent does not strongly reject it.
-/// As there is at most one safe transition per state and letter, the automaton is also safe
-/// deterministic, so it is a valid input for [`NCW::minimize`] and [`NCW::hd_characteristics`].
+/// States with the same parent have the same language, and every state is HD \[CLW26, Theorem 13,
+/// Corollary 14 and Proposition 16\]; the consistency these require always holds with two layers.
+/// The automaton is also safe deterministic, so it is a valid input for [`NCW::minimize`] and
+/// [`NCW::hd_characteristics`].
 ///
 /// Layer 1 may be finer than the right congruence `∼L`, and the automaton need not be safe-minimal
-/// or safe-centralized. Every language of a HD-tNCW has such a representation, as the canonical
+/// or safe-centralized. Every language of an HD-tNCW has such a representation, as the canonical
 /// minimal HD-tNCW is two-layered itself.
 ///
 /// The initial state is state 0, whose parent is the initial Layer-1 state 0.

@@ -41,15 +41,9 @@ where
     /// solving a single [`ParityGame`]. To keep the arena total, missing transitions are
     /// treated as `α`-transitions into an implicit rejecting sink.
     ///
-    /// If Duplicator wins, then `L(A^q) ⊆ L(A^s)` holds regardless of history determinism. The
-    /// converse (and hence exactness of the relation) requires that `A^s` is HD: Duplicator then
-    /// wins by following the strategy that witnesses that `A^s` is HD. Note that an HD-tNCW may
-    /// contain states that are not HD (e.g. states that are never used by the witnessing
-    /// strategy); for pairs `(q, s)` with such an `s`, the returned relation may miss
-    /// containments, but never contains a wrong one.
-    ///
-    /// \[KS15\] and \[AK22\] call HD automata *good-for-games* (GFG); the two notions coincide
-    /// for the automata considered here, see [`crate::automaton::DCW`].
+    /// If Duplicator wins, then `L(A^q) ⊆ L(A^s)`. The converse holds if `A^s` is HD (e.g.
+    /// deterministic), as Duplicator can then follow its HD strategy. For a state `s` that is not
+    /// HD, the relation may miss containments, but never contains a wrong one.
     pub fn hd_containment_relation(&self) -> BTreeSet<(D::StateIndex, D::StateIndex)> {
         let states: Vec<D::StateIndex> = self.state_indices().collect();
         let letters: Vec<_> = self.alphabet().universe().collect();
@@ -144,10 +138,8 @@ where
     /// choices lead to equivalent states: for every state `q` and letter `σ`, and all
     /// transitions `⟨q, σ, s⟩` and `⟨q, σ, s'⟩` (of any color), we have `L(A^s) = L(A^s')`.
     ///
-    /// Language equivalence is decided with [`Self::hd_containment_relation`], so the result
-    /// is exact if all `σ`-successors of all states are HD. Otherwise, some equivalences might
-    /// be missed, in which case `false` may be returned for a semantically deterministic
-    /// automaton; a returned `true` is always correct.
+    /// Equivalence is decided with [`Self::hd_containment_relation`], so a returned `true` is
+    /// always correct, and `false` is correct if all states are HD.
     pub fn is_semantically_deterministic(&self) -> bool {
         let contained = self.hd_containment_relation();
         let equivalent = |s, t| contained.contains(&(s, t)) && contained.contains(&(t, s));
@@ -166,18 +158,14 @@ where
     /// transitions that are not covering. Following \[AK22\], a transition `⟨q, σ, s⟩` is
     /// *covering* if for every transition `⟨q, σ, s'⟩`, it holds that `L(A^s') ⊆ L(A^s)`.
     ///
-    /// Since the transitions used by a strategy witnessing history determinism are covering
-    /// \[KS15\], this neither changes the language nor the history determinism of `self`, and
-    /// afterwards all remaining `σ`-successors of a state are equivalent, i.e.
-    /// [`Self::is_semantically_deterministic`] holds. Removing transitions also preserves safe determinism.
+    /// An HD strategy only uses covering transitions \[KS15\], so this keeps the language and
+    /// history determinism of `self`, and afterwards [`Self::is_semantically_deterministic`]
+    /// holds.
     ///
-    /// Covering is decided with [`Self::hd_containment_relation`], so this requires that all
-    /// states of `self` are HD (which is why \[AK22, Theorem 2.2\] removes non-HD states
-    /// first). Otherwise, containments might be missed and covering transitions removed.
-    ///
-    /// Edges whose expression matches several symbols are kept as they are if they are
-    /// covering for all of them, and are otherwise replaced by one edge for each symbol they
-    /// are covering for.
+    /// Covering is decided with [`Self::hd_containment_relation`], so all states of `self` must
+    /// be HD (\[AK22, Theorem 2.2\] removes the other ones first); otherwise, covering transitions
+    /// may be removed. An edge that is covering only for some of its symbols is replaced by one
+    /// edge per such symbol.
     pub fn semantically_determinize(&mut self)
     where
         D: Shrinkable + Sproutable,
@@ -232,10 +220,8 @@ pub(super) struct LanguageClasses<S>(BTreeMap<S, S>);
 
 impl<S: Ord + Copy> LanguageClasses<S> {
     /// Builds the partition of `states` from the containment relation `contained` (see
-    /// [`Automaton::hd_containment_relation`]), where `q` and `s` are equivalent if they are
-    /// connected by a chain of mutually contained states. As the containment relation never
-    /// contains a wrong pair, every such chain witnesses a real equivalence, so this is exact
-    /// whenever `contained` is, and may only find more equivalences otherwise.
+    /// [`Automaton::hd_containment_relation`]): `q` and `s` are equivalent if a chain of mutually
+    /// contained states connects them. This is exact whenever `contained` is.
     pub(super) fn from_containment(
         contained: &BTreeSet<(S, S)>,
         states: impl IntoIterator<Item = S>,

@@ -194,13 +194,9 @@ pub fn generate_random_dcw(
 /// `⟨q, σ, p⟩` to a state `p ≠ s` drawn uniformly from those with `L(p) ⊆ L(s)`. If there is no
 /// such `p`, no transition is added.
 ///
-/// The added transitions neither change the language nor the history determinism of any state:
-/// an accepting run takes the (`α`-colored) added transitions only finitely often, and the last
-/// one, `⟨q, σ, p⟩`, can be replaced by `⟨q, σ, s⟩`, as the run continues in the DCW from `p`
-/// and `L(p) ⊆ L(s)`. Hence, the strategy that ignores all added transitions witnesses history
-/// determinism from every state. As only `α`-transitions are added, the result stays safe deterministic. Added
-/// transitions to a `p` with `L(p) ⊊ L(s)` are not covering and are thus removed again by
-/// [`NCW::semantically_determinize`], whereas those with `L(p) = L(s)` are kept.
+/// The added transitions change neither the language of any state nor its history determinism
+/// (ignoring them is an HD strategy), and the result stays safe deterministic.
+/// [`NCW::semantically_determinize`] removes them again unless `L(p) = L(s)`.
 ///
 /// All randomness is drawn from `rng`, so the result is reproducible for a seeded `rng`.
 pub fn generate_random_ncw(

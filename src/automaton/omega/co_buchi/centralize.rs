@@ -141,10 +141,8 @@ where
     /// Does the same as [`Self::subsafe_equivalence_relation`], but takes language equivalence
     /// from the given partition `classes` instead of computing it.
     ///
-    /// Safe containment is only computed between equivalent states: as `self` is semantically
-    /// deterministic, the `σ`-successors of equivalent states are equivalent again, so the safe
-    /// containment between equivalent states only depends on that between other equivalent
-    /// states.
+    /// Safe containment is only computed between equivalent states, which suffices as `self` is
+    /// semantically deterministic: the `σ`-successors of equivalent states are equivalent.
     pub(super) fn subsafe_equivalence_relation_with(
         &self,
         classes: &LanguageClasses<D::StateIndex>,
@@ -162,14 +160,10 @@ where
     /// its subsafe-equivalence relation `subsafe` (see [`Self::subsafe_equivalence_relation`]).
     ///
     /// Following \[AK22, Section 3.2\], the relation `H` on the safe components of `self` contains
-    /// `(S, S')` iff there are states `q ∈ S` and `q' ∈ S'` with `q ≤ q'`. A frontier is a set of
-    /// safe components such that every safe component `S` has some `S'` in the frontier with
-    /// `H(S, S')`, and no two different components in the frontier are related by `H`. Since `H`
-    /// is reflexive and transitive \[AK22, Lemma 3.9\], a frontier is obtained by taking one
-    /// component from each ergodic SCC of the graph induced by `H`, and a component `S` lies in
-    /// such an SCC iff `H(S, S')` implies `H(S', S)` for all `S'`. Among the components of an
-    /// ergodic SCC, the one containing the smallest state is taken, so the result does not
-    /// depend on the order in which the safe components are computed.
+    /// `(S, S')` iff `q ≤ q'` for some `q ∈ S` and `q' ∈ S'`. A frontier contains, for every safe
+    /// component `S`, some `S'` with `H(S, S')`, and no two components related by `H`. As `H` is
+    /// a preorder \[AK22, Lemma 3.9\], this is one component of each ergodic SCC of `H`; the one
+    /// with the smallest state is taken.
     fn frontier_states(
         &self,
         subsafe: &BTreeSet<(D::StateIndex, D::StateIndex)>,
@@ -245,9 +239,8 @@ impl<A: Alphabet, Q: Color> NCW<A, Q> {
     /// `σ`-successor of `q`. If `q_0 ∉ S`, it is replaced by the smallest kept `q'` with
     /// `q_0 ≤ q'` \[AK22, Lemma 3.8\].
     ///
-    /// As `B_S` may be nondeterministic, even if `self` is deterministic, this is only available
-    /// on an [`NCW`]; use [`DCW::into_safe_centralized`](super::DCW::into_safe_centralized) to
-    /// safe-centralize a [`DCW`](super::DCW).
+    /// Use [`DCW::into_safe_centralized`](super::DCW::into_safe_centralized) for a
+    /// [`DCW`](super::DCW), as `B_S` may be nondeterministic.
     ///
     /// # Panics
     /// If `self` is not safe deterministic (see [`Self::is_safe_deterministic`]).
@@ -266,10 +259,9 @@ impl<A: Alphabet, Q: Color> NCW<A, Q> {
     /// of the result (see [`Self::subsafe_equivalence_relation`]), so that
     /// [`Self::safe_minimize_with`] can reuse it.
     ///
-    /// This is the subsafe-equivalence relation of `self` before safe centralization, restricted
-    /// to the kept states: their languages are unchanged \[AK22, Theorem 3.15\], and so are their
-    /// safe languages, as all their safe transitions are kept and stay within their safe
-    /// component, which is kept as a whole.
+    /// This is the relation before safe centralization, restricted to the kept states, as their
+    /// languages \[AK22, Theorem 3.15\] and safe languages (their safe components are kept as a
+    /// whole) do not change.
     pub(super) fn safe_centralize_with(
         &mut self,
         classes: &LanguageClasses<StateIndex<Self>>,

@@ -38,6 +38,8 @@
 //!
 //! Only deterministic Büchi and parity automata are supported so far. Reading fails with a
 //! [`HoaError`] for other acceptance conditions, alternating automata and unsupported inputs.
+//! Co-Büchi automata over a [`CharAlphabet`](crate::alphabet::CharAlphabet), whose letters are
+//! written one-hot, are read back with [`ncw_from_hoa`] and [`dcw_from_hoa`].
 
 use tracing::{trace, warn};
 

@@ -47,22 +47,13 @@ where
 
     /// Normalizes `self` by turning every `ᾱ`-transition (i.e. safe transition, colored `false`)
     /// that connects different safe components into an `α`-transition (colored `true`),
-    /// following \[KS15, Lemma 46\]. The safe components are computed once, before any
-    /// transition is recolored; recoloring then leaves the safe components unchanged, as it
-    /// only removes edges of the safe graph that lie on no cycle of it. Afterwards,
-    /// [`Self::is_normal`] holds.
+    /// following \[KS15, Lemma 46\]. Afterwards, [`Self::is_normal`] holds.
     ///
-    /// For every word, the accepting runs of `self` are the same before and after: a run that
-    /// takes a recolored transition infinitely often leaves a safe component infinitely often,
-    /// and since the safe components form a DAG, it must then also take infinitely many
-    /// `α`-transitions that were already there. Hence, the language and the history determinism
-    /// of every state are unchanged \[AK22, Theorem 2.2\]. As no transition or state is removed,
-    /// and transitions only ever change from safe to `α`, reachability, safe determinism and
-    /// semantic determinism are preserved as well. This is the last step towards a *nice*
-    /// HD-tNCW, after [`Self::remove_empty_states`].
-    ///
-    /// If a recolored transition coincides with an `α`-transition that is already present, only
-    /// one copy of it is kept.
+    /// A run that takes a recolored transition infinitely often also takes infinitely many other
+    /// `α`-transitions, as the safe components form a DAG. Hence, the accepting runs, and with
+    /// them the language and history determinism of every state, are unchanged \[AK22, Theorem
+    /// 2.2\]. This is the last step towards a *nice* HD-tNCW. A recolored transition that
+    /// coincides with an existing `α`-transition is kept only once.
     pub fn normalize(&mut self)
     where
         D: Shrinkable + Sproutable,

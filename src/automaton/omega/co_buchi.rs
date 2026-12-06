@@ -11,18 +11,11 @@ use crate::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
-// The steps of the minimization pipeline of [AK22] are implemented as further inherent methods
-// on the co-Büchi automata below, one module per step.
+// The steps of the minimization pipeline of [AK22] are inherent methods on the co-Büchi automata
+// below, one module per step. Where [AK22] says *good-for-games* (GFG), this crate says
+// *history-deterministic* (HD), see `DCW`.
 //
-// Terminology: [AK22] (like [KS15]) speaks of *good-for-games* (GFG) automata. Throughout this
-// crate we say *history-deterministic* (HD) instead, e.g. "HD-tNCW" for AK22's "GFG-tNCW" and
-// `hd_containment_relation`. For Boolean automata such as the tNCWs here, the two notions
-// coincide [BL21], and HD is the term used in more recent literature and in the thesis this
-// code accompanies. Only the paper titles below keep "GFG".
-//
-// [BL21]: Udi Boker, Karoliina Lehtinen: History Determinism vs. Good-for-Gameness in
-//         Quantitative Automata. FSTTCS 2021
-// [AK22]: Bader Abu Radi, Orna Kupferman: Minimization and Canonization of GFG Transition-Based
+// [AK22]:Bader Abu Radi, Orna Kupferman: Minimization and Canonization of GFG Transition-Based
 //         Automata. Log. Methods Comput. Sci. 18(3) (2022)
 mod centralize;
 mod dbp;
@@ -99,15 +92,9 @@ pub type NCW<A = CharAlphabet, Q = Void, D = NTS<A, Q, bool>> =
 pub type IntoNCW<T> = NCW<<T as TransitionSystem>::Alphabet, StateColor<T>, T>;
 
 impl<A: Alphabet, Q: Color> DCW<A, Q> {
-    /// Turns `self` into an [`NCW`] with the same states, transitions and initial state. The
-    /// backing transition system is only reinterpreted as nondeterministic, so no state indices
-    /// change.
-    ///
-    /// Following \[AK22\], every tDCW is a tNCW without nondeterministic choices, so this loses
-    /// nothing. It is needed before applying transformations whose result may be
-    /// nondeterministic, such as [`NCW::safe_centralize`], which are therefore only available on
-    /// an [`NCW`]. See also [`Self::into_safe_centralized`], [`Self::into_safe_minimized`] and
-    /// [`Self::into_minimized`].
+    /// Turns `self` into an [`NCW`] with the same states, transitions and initial state; no state
+    /// indices change. This is needed for transformations whose result may be nondeterministic,
+    /// such as [`NCW::safe_centralize`], see also [`Self::into_minimized`].
     pub fn into_ncw(self) -> NCW<A, Q> {
         let (ts, initial, acceptance) = self.into_parts();
         NCW::from_parts_with_acceptance(ts.into_nondeterministic(), initial, acceptance)
@@ -159,24 +146,19 @@ impl<A: Alphabet, Q: Color> NCW<A, Q> {
     ///    \[AK22, Theorem 3.15\],
     /// 3. [`Self::safe_minimize`], which makes it safe-minimal \[AK22, Theorem 3.20\].
     ///
-    /// Afterwards, `self` is a nice, safe-centralized and safe-minimal HD-tNCW equivalent to the
-    /// original one, and hence a minimal HD-tNCW \[AK22, Theorem 3.6\]. The indices of the
-    /// remaining states are unchanged.
+    /// The result is a minimal HD-tNCW equivalent to `self` \[AK22, Theorem 3.6\]; the remaining
+    /// states keep their indices.
     ///
-    /// Missing transitions are treated as leading to an implicit rejecting sink, which is not
-    /// counted as a state \[AK22, Remark 3.7\]. Hence, the result has no state with an empty
-    /// language, unless `L(A) = ∅`, in which case it consists of the initial state only, without
-    /// any transitions. Explicit rejecting sinks of the input are removed, so the size of the
-    /// result only depends on the language.
+    /// Missing transitions lead to an implicit rejecting sink, which is not counted as a state
+    /// \[AK22, Remark 3.7\]: the result has no state with an empty language, except for the
+    /// initial state without transitions if `L(A) = ∅`. Hence, explicit rejecting sinks of the
+    /// input are removed.
     ///
-    /// Unlike calling the steps one by one, the containment game (see
-    /// [`Self::hd_containment_relation`]) is solved only once, before step 1. All later steps
-    /// keep the languages of the remaining states, so steps 2 and 3 reuse the resulting partition
-    /// into language-equivalent states, and step 3 reuses the subsafe-equivalence relation
-    /// computed in step 2 (see [`Self::subsafe_equivalence_relation`]).
+    /// Unlike calling the steps one by one, this solves the containment game (see
+    /// [`Self::hd_containment_relation`]) only once and reuses the resulting language classes and
+    /// the subsafe-equivalence relation, as all steps keep the languages of the remaining states.
     ///
-    /// As steps 2 and 3 may introduce nondeterminism, this is only available on an [`NCW`]; use
-    /// [`DCW::into_minimized`] to minimize a [`DCW`].
+    /// Use [`DCW::into_minimized`] to minimize a [`DCW`].
     ///
     /// # Panics
     /// If `self` is not safe deterministic (see [`Self::is_safe_deterministic`]).
@@ -209,15 +191,9 @@ where
     Q: Color,
     D: TransitionSystem<Alphabet = A, StateColor = Q, EdgeColor = bool>,
 {
-    /// Returns `true` iff `self` is safe deterministic. A (t)NCW is safe deterministic if
-    /// removing its `α`-transitions (colored `true`) removes all nondeterministic choices.
-    /// Formally, this means that for every state `q` and symbol `σ`, there is at most one
-    /// `ᾱ`-transition (i.e. a safe transition, colored `false`) labeled `σ` leaving `q`;
-    /// there may still be arbitrarily many `α`-transitions on `q` and `σ`.
-    ///
-    /// Note that every genuinely deterministic transition system (such as the one backing a
-    /// [`DCW`]) is trivially safe deterministic, since it has at most one `σ`-transition from
-    /// `q` at all.
+    /// Returns `true` iff `self` is safe deterministic, i.e. every state has at most one safe
+    /// transition (colored `false`) per symbol; there may be arbitrarily many `α`-transitions.
+    /// Every [`DCW`] is safe deterministic.
     pub fn is_safe_deterministic(&self) -> bool {
         self.state_indices().all(|q| {
             let mut safe_successors_seen = BTreeSet::new();
@@ -230,16 +206,12 @@ where
     }
 
     /// Removes all states of `self` that are not reachable from the initial state, together with
-    /// all transitions leaving or entering them, and returns the removed states with their
-    /// colors. The indices of the remaining states are unchanged.
+    /// their transitions, and returns them with their colors. The indices of the remaining states
+    /// are unchanged.
     ///
-    /// Following \[AK22, Theorem 2.2\], this is the step after [`Self::semantically_determinize`]:
-    /// removing unreachable states affects neither the language nor the history determinism of
-    /// `self`, since no run from the initial state ever visits them. It also preserves the other
-    /// properties obtained so far: the languages of the remaining states only depend on states
-    /// reachable from them, which are all kept, so safe determinism, the history determinism of
-    /// each state and semantic determinism all carry over. Doing this after semantic determinization matters,
-    /// as removing non-covering transitions may make further states unreachable.
+    /// The languages of the remaining states are unchanged, and so are safe and semantic
+    /// determinism and history determinism. In \[AK22, Theorem 2.2\], this follows
+    /// [`Self::semantically_determinize`], which may make further states unreachable.
     pub fn remove_unreachable_states(&mut self) -> Vec<(D::StateIndex, Q)>
     where
         D: Shrinkable,
@@ -247,24 +219,16 @@ where
         self.trim()
     }
 
-    /// Removes all states `q` of `self` with `L(A^q) = ∅`, together with all transitions leaving
-    /// or entering them, and returns the removed states with their colors. The indices of the
-    /// remaining states are unchanged. The initial state is never removed: if `L(A) = ∅`, it is
-    /// kept as the only state, without any transitions.
+    /// Removes all states `q` of `self` with `L(A^q) = ∅`, together with their transitions, and
+    /// returns them with their colors. The indices of the remaining states are unchanged. The
+    /// initial state is never removed: if `L(A) = ∅`, it is kept without any transitions.
     ///
-    /// Missing transitions are treated as leading to an implicit rejecting sink, which is not
-    /// counted as a state \[AK22, Remark 3.7\]. Removing the states with an empty language makes
-    /// `self` follow this convention, so that the size of a minimal HD-tNCW does not depend on
-    /// whether its input contained an explicit rejecting sink.
+    /// Afterwards, `self` follows the convention of \[AK22, Remark 3.7\] that missing transitions
+    /// lead to an implicit rejecting sink, which is not counted as a state.
     ///
-    /// A run is accepting iff it eventually stays on a cycle of safe transitions, so `L(A^q)` is
-    /// nonempty iff `q` can reach such a cycle; this does not require `self` to be HD. Removing
-    /// the other states affects neither the language nor the history determinism of any
-    /// remaining state, and it preserves the properties obtained by \[AK22, Theorem 2.2\]: only transitions disappear,
-    /// which keeps safe determinism and normality, and if some `σ`-successor of a state has an
-    /// empty language, then all of them have, so semantic determinism is kept as well. Also, no
-    /// state becomes unreachable, since a state that is only reachable via states with an empty
-    /// language has an empty language itself.
+    /// `L(A^q)` is nonempty iff `q` can reach a cycle of safe transitions, which does not require
+    /// `self` to be HD. The languages of the remaining states are unchanged, and so are the
+    /// properties of \[AK22, Theorem 2.2\] and reachability.
     pub fn remove_empty_states(&mut self) -> Vec<(D::StateIndex, Q)>
     where
         D: Shrinkable,
@@ -313,15 +277,10 @@ where
             .collect()
     }
 
-    /// Adds the given `edges` to `self`, but adds each transition `⟨q, σ, c, p⟩` matched by them
-    /// only once, as the backing transition system keeps edges that match the same transition
-    /// apart. Edges whose expression only matches transitions that were not added before are
-    /// added as they are; otherwise, an edge is replaced by one edge for each symbol of a
-    /// transition that is new. Transitions that were already in `self` before are not taken
-    /// into account.
-    ///
-    /// This is needed whenever several edges are mapped to the same source, color and target,
-    /// whose expressions may overlap without being equal if they can match several symbols.
+    /// Adds the given `edges` to `self`, but each transition `⟨q, σ, c, p⟩` they match only once,
+    /// as the backing transition system does not merge overlapping edges. An edge that matches an
+    /// already added transition is replaced by one edge per symbol of its new transitions.
+    /// Transitions that were in `self` before are not taken into account.
     pub(super) fn add_edges_without_duplicates(
         &mut self,
         edges: impl IntoIterator<Item = (D::StateIndex, A::Expression, bool, D::StateIndex)>,

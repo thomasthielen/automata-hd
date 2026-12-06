@@ -49,22 +49,17 @@ impl<A: Alphabet, Q: Color> NCW<A, Q> {
     /// Safe-minimizes `self`, which is assumed to be a nice, safe-centralized and `α`-homogenous
     /// HD-tNCW (as obtained by [`Self::safe_centralize`]), by turning it into the quotient tNCW
     /// `C` of \[AK22, Section 3.3\], in which strongly-equivalent states are merged (see
-    /// [`Self::strong_equivalence_relation`]). Afterwards, `self` is a nice, safe-centralized,
-    /// safe-minimal and `α`-homogenous HD-tNCW equivalent to the original one \[AK22, Theorem
-    /// 3.20\], and hence a minimal HD-tNCW \[AK22, Theorem 3.6\].
+    /// [`Self::strong_equivalence_relation`]). Afterwards, `self` is also safe-minimal \[AK22,
+    /// Theorem 3.20\], and hence a minimal HD-tNCW \[AK22, Theorem 3.6\].
     ///
-    /// Each equivalence class `[q]` of `≈` is represented by its smallest state, which is kept,
-    /// while all other states are removed. The indices of the kept states are unchanged. There
-    /// is a transition `⟨[q], σ, [p]⟩` iff there are `q' ∈ [q]` and `p' ∈ [p]` with a transition
-    /// `⟨q', σ, p'⟩`, and it is an `α`-transition iff `⟨q', σ, p'⟩` is. Since `self` is
-    /// `α`-homogenous and strongly-equivalent states have the same safe language, this does not
-    /// depend on the choice of `q'` and `p'`. The initial state is replaced by the representative
-    /// of its class.
+    /// Each class `[q]` of `≈` is represented by its smallest state, whose index is kept. There is
+    /// a transition `⟨[q], σ, [p]⟩` iff some `q' ∈ [q]` and `p' ∈ [p]` have a transition
+    /// `⟨q', σ, p'⟩`, with the same color; as `self` is `α`-homogenous, the color does not depend
+    /// on the choice of `q'` and `p'`.
     ///
-    /// As the `α`-transitions of the merged states are joined, `C` may be nondeterministic, even
-    /// if `self` is deterministic. Hence, this is only available on an [`NCW`]; use
-    /// [`DCW::into_safe_minimized`](super::DCW::into_safe_minimized) to safe-minimize a
-    /// [`DCW`](super::DCW).
+    /// Use [`DCW::into_safe_minimized`](super::DCW::into_safe_minimized) for a
+    /// [`DCW`](super::DCW), as joining the `α`-transitions of merged states may introduce
+    /// nondeterminism.
     ///
     /// # Panics
     /// If `self` is not safe deterministic (see [`Self::is_safe_deterministic`]) or not
