@@ -18,18 +18,30 @@ The main additions are:
 
 ### Reproducing the experiments
 
-The experiments are run by the example `hd_criteria`, which writes one CSV row per sample:
+The experiments are run by the example `hd_criteria`, which writes one CSV row per sample and a summary to stderr. The thesis uses the following runs (in a POSIX shell, for example Git Bash on Windows); their outputs are in [`results/`](results/):
 
 ```shell
-# two-layer HD-tNCWs
-cargo run --release --features random --example hd_criteria -- samples=3000 out=layered.csv
-# random tDCWs as a baseline
-cargo run --release --features random --example hd_criteria -- generator=uniform symbols=2 size=8 alpha=0.4 out=uniform.csv
-# additionally cross-check every sample with Spot
-cargo run --release --features spot,random --example hd_criteria -- samples=3000 spot out=spot.csv
+# two-layer HD-tNCWs (default parameters), cross-checked with Spot
+cargo run --release --features spot,random --example hd_criteria -- \
+  samples=3000 spot out=results/layered.csv 2> results/layered.log
+
+# random tDCWs as a baseline: four runs with 17 000 samples in total
+for p in "2 5 0.3 5000" "2 8 0.4 4000" "3 6 0.4 4000" "4 5 0.5 4000"; do
+  set -- $p
+  cargo run --release --features spot,random --example hd_criteria -- \
+    generator=uniform symbols=$1 size=$2 alpha=$3 samples=$4 spot spot_timeout=120 \
+    out=results/uniform-$1-$2-$3.csv 2> results/uniform-$1-$2-$3.log
+done
 ```
 
-<!-- TODO: replace by the exact commands behind the results table of the thesis (all four uniform runs) -->
+The numbers reported in the thesis are computed from these files by
+
+```shell
+python scripts/summarize.py results/layered.csv
+python scripts/summarize.py results/uniform-*.csv
+```
+
+The two-layer run takes about 10 minutes, and the four tDCW runs about an hour together.
 
 All arguments and CSV columns are documented at the top of [`examples/hd_criteria.rs`](examples/hd_criteria.rs). The flag `spot` needs Spot's `autfilt`. On Windows, Spot is run inside WSL by default; another launcher can be given in the environment variable `AUTOMATA_SPOT` (see the `spot` module).
 

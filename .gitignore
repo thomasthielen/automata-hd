@@ -28,3 +28,4 @@ sources/
 
 # Output of the automata generator
 *.csv
+!results/*.csv
