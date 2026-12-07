@@ -1,4 +1,4 @@
-# automata
+# automata-hd
 
 [![CI](https://github.com/thomasthielen/automata-hd/actions/workflows/ci.yml/badge.svg)](https://github.com/thomasthielen/automata-hd/actions/workflows/ci.yml)
 [![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.24507041-blue.svg)](https://doi.org/10.5281/zenodo.24507041)
