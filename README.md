@@ -6,9 +6,9 @@
 
 ## About this fork
 
-This is a fork of [`automata`](https://github.com/leonbohn/automata) (based on release 0.1.0) with the implementation for the master's thesis *History-deterministic and deterministic co-Büchi automata* (Thomas Thielen, 2026). The version used in the thesis is tagged `thesis-v1.0` and archived on Zenodo ([doi:10.5281/zenodo.24507041](https://doi.org/10.5281/zenodo.24507041)).
+Fork of [`automata`](https://github.com/leonbohn/automata) (release 0.1.0) with the implementation for the master's thesis *History-deterministic and deterministic co-Büchi automata* (Thomas Thielen, 2026). The version used in the thesis is tagged `thesis-v1.0` and archived on Zenodo ([doi:10.5281/zenodo.24507041](https://doi.org/10.5281/zenodo.24507041)).
 
-The main additions are:
+Main additions:
 
 - `automaton::omega::co_buchi`: tNCWs and tDCWs, and the minimization of HD-tNCWs by Abu Radi and Kupferman (normalization, safe centralization, safe minimization).
 - `automaton::omega::co_buchi::dbp`: the sufficient criteria for d-size = hd-size, the cyclic and the successor pruning, and the search for an equivalent deterministic pruning.
@@ -18,53 +18,51 @@ The main additions are:
 
 ### Reproducing the experiments
 
-The experiments are run by the example `hd_criteria`, which writes one CSV row per sample and a summary to stderr. All samples are drawn from seeded random number generators, so every run can be repeated exactly. The commands below are for a POSIX shell, for example Git Bash on Windows.
-
-**1. The experiments.** These runs produce all numbers of the results section of the thesis:
+All experiments are runs of the example `hd_criteria`, which writes one CSV row per sample and a summary to stderr. Samples come from seeded generators, so every run is repeatable. The commands are for a POSIX shell (e.g. Git Bash on Windows).
 
 ```shell
 mkdir -p results
 
-# two-layer HD-tNCWs (default parameters); takes a few seconds
-cargo run --release --features random --example hd_criteria -- \
-  samples=3000 out=results/layered.csv 2> results/layered.log
+# two-layer HD-tNCWs (a few seconds)
+cargo run --release --features random --example hd_criteria --   samples=3000 out=results/layered.csv 2> results/layered.log
 
-# random tDCWs as a baseline: four runs with 17 000 samples in total, with a higher
-# bound on the number of prunings (default 10 000), so that the search decides every sample
+# baseline: random tDCWs, 17 000 samples in four runs
+# (24 samples stay undecided, with 390 625 to 1 220 703 125 candidate prunings; Spot settles them)
 for p in "2 5 0.3 5000" "2 8 0.4 4000" "3 6 0.4 4000" "4 5 0.5 4000"; do
   set -- $p
-  cargo run --release --features random --example hd_criteria -- \
-    generator=uniform symbols=$1 size=$2 alpha=$3 samples=$4 max_prunings=300000 \
-    out=results/uniform-$1-$2-$3.csv 2> results/uniform-$1-$2-$3.log
+  cargo run --release --features random --example hd_criteria --     generator=uniform symbols=$1 size=$2 alpha=$3 samples=$4 max_prunings=300000     out=results/uniform-$1-$2-$3.csv 2> results/uniform-$1-$2-$3.log
 done
 ```
 
-**2. Optional: cross-checking with Spot.** The validation section of the thesis additionally uses the flag `spot`, which has [Spot](https://spot.lre.epita.fr/) confirm every minimized automaton and every pruning independently, and compute the size of a minimal tDCW for every sample that no pruning certifies as DBP. This needs the feature `spot` and an installation of Spot (see below), and it takes considerably longer: the SAT-based minimization of Spot can take minutes per sample and is stopped after `spot_timeout` seconds (600 by default). The two-layer run then takes about half an hour, most of it in two minimizations that reach the timeout.
-
-```shell
-cargo run --release --features spot,random --example hd_criteria -- \
-  samples=3000 spot out=results/layered.csv 2> results/layered.log
-
-for p in "2 5 0.3 5000" "2 8 0.4 4000" "3 6 0.4 4000" "4 5 0.5 4000"; do
-  set -- $p
-  cargo run --release --features spot,random --example hd_criteria -- \
-    generator=uniform symbols=$1 size=$2 alpha=$3 samples=$4 max_prunings=300000 spot spot_timeout=120 \
-    out=results/uniform-$1-$2-$3.csv 2> results/uniform-$1-$2-$3.log
-done
-```
-
-The flag `spot` does not change the analysis itself: it only adds the columns `spot_minimal`, `spot_prunings`, `spot_d` and `spot_d_total`, and the results of Spot to the summary. The files in [`results/`](results/) are the outputs of these runs with Spot. Each log starts with the commit, all parameters (including defaults) and the version of Spot, and it reports anything that would contradict the thesis as `ANOMALIES`.
-
-**3. Summarizing.** [`scripts/summarize.py`](scripts/summarize.py) (Python 3, standard library only) computes the numbers reported in the thesis from one or more CSV files; several files, such as the four tDCW runs, are added up:
+The numbers of the thesis are computed by [`scripts/summarize.py`](scripts/summarize.py) (Python 3, standard library only); several files are added up:
 
 ```shell
 python scripts/summarize.py results/layered.csv
 python scripts/summarize.py results/uniform-*.csv
 ```
 
-It prints the rows of the results table (sizes, criteria, and the DBP, HD-helpful and undecided samples among those for which neither the cell nor the successor criterion holds), the witnesses and the distribution of the sizes, and warns about results that would contradict the thesis. Sizes are counted without the rejecting sink, as in the column `hd`; with `--with-sink`, they are taken from `hd_total`, the size of a minimal total HD-tNCW. If the files contain the columns of Spot, it also shows how Spot settles undecided samples and the d-sizes it computed. The number of prunings confirmed by Spot is only in the logs (line `Spot: ... prunings equivalent`).
+It prints the rows of the results table, the witnesses and the size distribution, and warns about results that contradict the thesis. Sizes are counted without the rejecting sink (column `hd`); `--with-sink` uses `hd_total` instead.
 
-All arguments and CSV columns are documented at the top of [`examples/hd_criteria.rs`](examples/hd_criteria.rs). The flag `spot` needs Spot's `autfilt`. On Windows, Spot is run inside WSL by default; another launcher can be given in the environment variable `AUTOMATA_SPOT` (see the `spot` module).
+All arguments and CSV columns are documented at the top of [`examples/hd_criteria.rs`](examples/hd_criteria.rs).
+
+### Cross-checking with Spot (optional)
+
+The flag `spot` (feature `spot`) lets [Spot](https://spot.lre.epita.fr/) confirm every minimized automaton and every pruning, and compute the size of a minimal tDCW (SAT-based) for every sample that no pruning certifies as DBP. It only adds columns (`spot_minimal`, `spot_prunings`, `spot_d`, `spot_d_total`) and does not change the analysis. The files in [`results/`](results/) were produced this way.
+
+```shell
+# about half an hour, mostly two SAT runs that hit the timeout
+cargo run --release --features spot,random --example hd_criteria --   samples=3000 spot out=results/layered.csv 2> results/layered.log
+
+for p in "2 5 0.3 5000" "2 8 0.4 4000" "3 6 0.4 4000" "4 5 0.5 4000"; do
+  set -- $p
+  cargo run --release --features spot,random --example hd_criteria --     generator=uniform symbols=$1 size=$2 alpha=$3 samples=$4 max_prunings=300000 spot spot_timeout=120     out=results/uniform-$1-$2-$3.csv 2> results/uniform-$1-$2-$3.log
+done
+```
+
+- Needs Spot's `autfilt`. On Windows it runs inside WSL by default; set `AUTOMATA_SPOT` for another launcher (see the `spot` module).
+- Each SAT run stops after `spot_timeout` seconds (default 600).
+- Each log starts with the commit, all parameters and the Spot version, and lists contradictions to the thesis under `ANOMALIES`. The number of prunings confirmed by Spot is only in the log (`Spot: ... prunings equivalent`).
+- With Spot columns present, `summarize.py` also shows how Spot settles undecided samples and the d-sizes it computed.
 
 ---
 
