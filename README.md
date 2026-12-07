@@ -1,14 +1,13 @@
 # automata
 
-[![CI](https://github.com/leonbohn/automata/actions/workflows/ci.yml/badge.svg)](https://github.com/leonbohn/automata/actions/workflows/ci.yml)
+[![CI](https://github.com/thomasthielen/automata-hd/actions/workflows/ci.yml/badge.svg)](https://github.com/thomasthielen/automata-hd/actions/workflows/ci.yml)
+[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.24507041-blue.svg)](https://doi.org/10.5281/zenodo.24507041)
 ![MSRV](https://img.shields.io/badge/rustc-1.88+-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
-## About this fork
+A Rust library for automata over finite and infinite words, extended with history-deterministic and deterministic co-Büchi automata for the master's thesis *History-deterministic and deterministic co-Büchi automata* (Thomas Thielen, 2026). It is a fork of [`automata`](https://github.com/leonbohn/automata) (release 0.1.0). The version used in the thesis is tagged `thesis-v1.0` and archived on Zenodo ([doi:10.5281/zenodo.24507041](https://doi.org/10.5281/zenodo.24507041)).
 
-Fork of [`automata`](https://github.com/leonbohn/automata) (release 0.1.0) with the implementation for the master's thesis *History-deterministic and deterministic co-Büchi automata* (Thomas Thielen, 2026). The version used in the thesis is tagged `thesis-v1.0` and archived on Zenodo ([doi:10.5281/zenodo.24507041](https://doi.org/10.5281/zenodo.24507041)).
-
-Main additions:
+## Thesis additions
 
 - `automaton::omega::co_buchi`: tNCWs and tDCWs, and the minimization of HD-tNCWs by Abu Radi and Kupferman (normalization, safe centralization, safe minimization).
 - `automaton::omega::co_buchi::dbp`: the sufficient criteria for d-size = hd-size, the cyclic and the successor pruning, and the search for an equivalent deterministic pruning.
@@ -16,7 +15,7 @@ Main additions:
 - `random::layered`: the generator of random two-layer HD-tNCWs.
 - `hoa` and `spot`: HOA import and export of co-Büchi automata, and calls to [Spot](https://spot.lre.epita.fr/) (feature `spot`) for independent cross-checks.
 
-### Reproducing the experiments
+## Reproducing the experiments
 
 All experiments are runs of the example `hd_criteria`, which writes one CSV row per sample and a summary to stderr. Samples come from seeded generators, so every run is repeatable. The commands are for a POSIX shell (e.g. Git Bash on Windows).
 
@@ -64,46 +63,50 @@ done
 - Each log starts with the commit, all parameters and the Spot version, and lists contradictions to the thesis under `ANOMALIES`. The number of prunings confirmed by Spot is only in the log (`Spot: ... prunings equivalent`).
 - With Spot columns present, `summarize.py` also shows how Spot settles undecided samples and the d-sizes it computed.
 
----
+## The underlying library
 
-A Rust library for working with [transition systems and automata](https://en.wikipedia.org/wiki/Finite-state_machine) over finite **and** infinite words.
+The thesis code builds on the `automata` library for [transition systems and automata](https://en.wikipedia.org/wiki/Finite-state_machine) over finite **and** infinite words. The rest of this README is the library's documentation from upstream, adapted to this fork.
 
 Build a DFA or a parity automaton in a few lines, combine automata with boolean operations, minimize them, check equivalence and inclusion, decompose them into strongly connected components, and read or write them in the [HOA](https://adl.github.io/hoaf/) format that is understood by tools like [Spot](https://spot.lre.epita.fr/).
 
 > **Status:** `automata` is in an early (0.x) stage. The API will change between releases.
 
-## What is in the box
+### What is in the box
 
 - **Transition systems** with colors on states and/or edges, over simple (`char`) or propositional alphabets. Operations such as product, subset construction, quotient, restriction and recoloring are *lazy* and can be chained; collect them into a concrete transition system when needed.
 - **Automata over finite words:** DFAs, Moore and Mealy machines, with boolean operations, equivalence and emptiness checks and minimization.
 - **Automata over infinite words ($\omega$-automata):** deterministic Büchi, parity, Rabin and Muller automata, driven by *ultimately periodic words* `u v^ω`. Parity automata can be complemented and compared (equivalence, inclusion, witnesses).
+- **Co-Büchi automata (this fork):** transition-based nondeterministic and deterministic co-Büchi automata (tNCWs, tDCWs), minimization of history-deterministic tNCWs, deterministic prunings, and a parity game solver.
 - **Graph algorithms:** reachability, strongly connected components (Tarjan, Kosaraju), minimal representatives.
 - **Congruences:** right congruences, Cayley graphs and transition profiles.
-- **Interchange:** reading and writing deterministic Büchi and parity automata in the HOA format, and output in the DOT format (always available) or rendered images (opt-in features).
+- **Interchange:** reading and writing deterministic Büchi and parity automata and co-Büchi automata in the HOA format, and output in the DOT format (always available) or rendered images (opt-in features).
 
-## Installation
+### Installation
 
-`automata` is not on crates.io yet, add it as a git dependency:
+This fork is not on crates.io; add it as a git dependency, pinned to the thesis version:
 
 ```toml
 [dependencies]
-automata = { git = "https://github.com/leonbohn/automata" }
+automata = { git = "https://github.com/thomasthielen/automata-hd", tag = "thesis-v1.0" }
 ```
+
+The base library without the thesis additions is developed at [leonbohn/automata](https://github.com/leonbohn/automata).
 
 The minimum supported Rust version is **1.88**.
 
-### Cargo features
+#### Cargo features
 
 | feature | default | description |
 | ------- | ------- | ----------- |
 | `hoa` | yes | reading and writing automata in the [HOA format](https://adl.github.io/hoaf/), using the [`hoars`](https://github.com/leonbohn/hoars) crate |
-| `random` | no | generation of random transition systems and words |
+| `random` | no | generation of random transition systems and words, and of random two-layer HD-tNCWs |
+| `spot` | no | calls to Spot's `autfilt` for cross-checks (implies `hoa`) |
 | `render` | no | rendering automata to SVG/PNG without external tools (experimental, pulls in `resvg`, `usvg` and `layout-rs`) |
 | `graphviz` | no | rendering and displaying automata with an installed [graphviz](https://graphviz.org/) `dot` executable (experimental, implies `render`) |
 
 The textual DOT output needs no feature.
 
-## Quick start: finite words
+### Quick start: finite words
 
 Automata are built with a [`Builder`](https://docs.rs/automata/latest/automata/ts/struct.Builder.html): give the colors of the states, the transitions, and turn the result into the type of automaton you want. The following DFA accepts exactly the words in which the number of `a`s is divisible by three.
 
@@ -161,7 +164,7 @@ assert!(zero.equivalent(&minimized));
 
 Moore and Mealy machines can be minimized as well.
 
-## Quick start: infinite words
+### Quick start: infinite words
 
 Automata over infinite words read *ultimately periodic words* `u v^ω`, which consist of a finite prefix `u` (the spoke) and a finite loop `v` that is repeated forever. They are written with the `upw!` macro. A word is accepted depending on which edges are taken infinitely often. The deterministic parity automaton (DPA) below labels its edges with priorities and accepts if the smallest priority that is seen infinitely often is even.
 
@@ -196,9 +199,9 @@ assert!(dpa.accepts(&word));
 
 Büchi, Rabin and Muller conditions are available as `DBA`, `DRA` and `DMA`; parity automata are the best supported ones.
 
-More runnable programs are in the [`examples/`](https://github.com/leonbohn/automata/tree/main/examples) directory, for example `cargo run --example dfa` or `cargo run --example parity`.
+More runnable programs are in the [`examples/`](https://github.com/thomasthielen/automata-hd/tree/thesis-v1.0/examples) directory, for example `cargo run --example dfa` or `cargo run --example parity`.
 
-## Transition systems and lazy operations
+### Transition systems and lazy operations
 
 A DFA is a *transition system* (states connected by colored edges) together with an initial state and an acceptance condition. The transition system alone is available through the `TransitionSystem` trait, which also provides combinators that transform it **without copying**: each of them returns a new object that computes its result on demand.
 
@@ -236,11 +239,11 @@ let collected = restricted.collect_dts();
 assert_eq!(collected.size(), 3);
 ```
 
-## Reading and writing HOA
+### Reading and writing HOA
 
-With the `hoa` feature (enabled by default), deterministic Büchi and parity automata can be read from and written to the [HOA format](https://adl.github.io/hoaf/), which is understood by [Spot](https://spot.lre.epita.fr/) and many other tools. See the [`hoa` module](https://docs.rs/automata/latest/automata/hoa/index.html) for a complete example. The `oai` tool in the [frieda](https://github.com/leonbohn/frieda) repository is a small command line program built on top of it.
+With the `hoa` feature (enabled by default), deterministic Büchi and parity automata as well as co-Büchi automata can be read from and written to the [HOA format](https://adl.github.io/hoaf/), which is understood by [Spot](https://spot.lre.epita.fr/) and many other tools. See the [`hoa` module](https://docs.rs/automata/latest/automata/hoa/index.html) for a complete example. The `oai` tool in the [frieda](https://github.com/leonbohn/frieda) repository is a small command line program built on top of it.
 
-## DOT output and rendering
+### DOT output and rendering
 
 Every transition system and automaton can be turned into the [DOT](https://graphviz.org/doc/info/lang.html) format, for example to feed it into `dot -Tsvg`:
 
@@ -259,7 +262,7 @@ assert!(dot.contains("q0 -> q1"));
 
 The experimental features `render` and `graphviz` additionally render automata to images directly.
 
-## Concepts
+### Concepts
 
 An **automaton** is a transition system together with an initial state and an acceptance component that decides which words are accepted.
 
@@ -271,15 +274,14 @@ An **automaton** is a transition system together with an initial state and an ac
 
 For the theory behind all of this, see the chapters on finite automata and $\omega$-automata in the *Handbook of Automata Theory* (Pin, ed.), the open-access [thesis](https://theses.hal.science/tel-04314678v1/document) on which the design is based, or the semantics description at the bottom of the [HOA page](https://adl.github.io/hoaf/).
 
-## Related crates
+### Related crates
 
 - [`hoars`](https://github.com/leonbohn/hoars): the parser for the HOA format used here.
 - [`automata-learning`](https://github.com/leonbohn/automata-learning): active and passive learning algorithms for automata, built on this crate.
 - [`frieda`](https://github.com/leonbohn/frieda): command line tools and experiments.
+- [`automata`](https://github.com/leonbohn/automata): the upstream library this fork is based on; contributions to the base library go there.
 
-## Contributing
-
-Contributions are welcome, please open an issue or a pull request. Before submitting, run `./scripts/check`, which executes the same checks as the CI (formatting, clippy, documentation, tests with different feature combinations). Open problems are tracked as [issues](https://github.com/leonbohn/automata/issues).
+`./scripts/check` runs the same checks as the CI (formatting, clippy, documentation, tests with different feature combinations).
 
 ## License and acknowledgements
 
