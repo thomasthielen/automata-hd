@@ -1,0 +1,15 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+    Finished `release` profile [optimized] target(s) in 0.57s
+     Running `target\release\examples\hd_criteria.exe generator=uniform symbols=2 size=5 alpha=0.3 samples=5000 max_prunings=300000 spot spot_timeout=120 out=results/uniform-2-5-0.3.csv`
+hd_criteria 6dbb38b | generator=uniform samples=5000 seed=0 symbols=2 max_prunings=300000 size=5 alpha=0.3 spot spot_timeout=120 out=results/uniform-2-5-0.3.csv
+autfilt (spot) 2.16.1
+5000 samples: d = hd 5000, d > hd 0, undecided 0
+  deterministic holds   3965 | fails although d = hd   1035
+  cell          holds   4375 | fails although d = hd    625
+  successor     holds   4745 | fails although d = hd    255
+  witness for d = hd: cell 4375, search 255, successor 370
+  Spot: C equivalent for 5000 samples, different or failed for 0
+  Spot: 5233 prunings equivalent, 0 different or failed

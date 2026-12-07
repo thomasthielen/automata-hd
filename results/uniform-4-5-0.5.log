@@ -1,0 +1,36 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Finished `release` profile [optimized] target(s) in 0.37s
+     Running `target\release\examples\hd_criteria.exe generator=uniform symbols=4 size=5 alpha=0.5 samples=4000 max_prunings=300000 spot spot_timeout=120 out=results/uniform-4-5-0.5.csv`
+hd_criteria 6dbb38b | generator=uniform samples=4000 seed=0 symbols=4 max_prunings=300000 size=5 alpha=0.5 spot spot_timeout=120 out=results/uniform-4-5-0.5.csv
+autfilt (spot) 2.16.1
+4000 samples: d = hd 3979, d > hd 0, undecided 21
+  deterministic holds   3744 | fails although d = hd    235
+  cell          holds   3834 | fails although d = hd    145
+  successor     holds   3936 | fails although d = hd     43
+  witness for d = hd: cell 3834, search 43, successor 102
+  Spot: C equivalent for 4000 samples, different or failed for 0
+  Spot: 4049 prunings equivalent, 0 different or failed
+  Spot: hd = 4 (undecided), d = 4
+  Spot: hd = 5 (undecided), d = 5
+  Spot: hd = 4 (undecided), d = 4
+  Spot: hd = 4 (undecided), d = 4
+  Spot: hd = 4 (undecided), d = 4
+  Spot: hd = 4 (undecided), d = 4
+  Spot: hd = 4 (undecided), d = 4
+  Spot: hd = 4 (undecided), d = 4
+  Spot: hd = 5 (undecided), d = 5
+  Spot: hd = 4 (undecided), d = 4
+  Spot: hd = 4 (undecided), d = 4
+  Spot: hd = 5 (undecided), d = 5
+  Spot: hd = 5 (undecided), d = 5
+  Spot: hd = 4 (undecided), d = 4
+  Spot: hd = 5 (undecided), d = 5
+  Spot: hd = 4 (undecided), d = 4
+  Spot: hd = 4 (undecided), d = 4
+  Spot: hd = 5 (undecided), d = 5
+  Spot: hd = 4 (undecided), d = 4
+  Spot: hd = 4 (undecided), d = 4
+  Spot: hd = 4 (undecided), d = 4
